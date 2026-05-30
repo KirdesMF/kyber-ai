@@ -1,8 +1,6 @@
 export type ViewMode = "terminal" | "chat";
 export type PaneStatus = "running" | "idle" | "exited";
 export type Harness = "pi" | "codex" | "claude-code" | "custom";
-export type ScriptStatus = "idle" | "running" | "failed";
-export type ChangeStatus = "modified" | "added" | "deleted";
 
 export type ChatMessage = {
   speaker: "user" | "agent" | "system";
@@ -32,17 +30,18 @@ export type Task = {
   status: "done" | "active" | "queued";
 };
 
-export type Goal = {
-  title: string;
-  summary: string;
-  tasks: Task[];
-};
-
 export type Workspace = {
   name: string;
   rootPath: string;
   branch: string;
   health: string;
+};
+
+export type FolderNode = {
+  id: string;
+  name: string;
+  type: "folder" | "file";
+  children?: FolderNode[];
 };
 
 export type Worktree = {
@@ -51,6 +50,7 @@ export type Worktree = {
   path: string;
   branch: string;
   status: "clean" | "dirty";
+  tree: FolderNode[];
 };
 
 export type Project = {
@@ -58,26 +58,15 @@ export type Project = {
   name: string;
   rootPath: string;
   worktrees: Worktree[];
-  files: string[];
 };
 
-export type ScriptCommand = {
-  id: string;
-  worktreeId: string;
-  label: string;
-  command: string;
-  status: ScriptStatus;
+export type NewProjectInput = {
+  name: string;
+  rootPath: string;
 };
 
-export type ChangedFile = {
+export type NewWorktreeInput = {
+  name: string;
+  branch: string;
   path: string;
-  status: ChangeStatus;
-  additions: number;
-  deletions: number;
-};
-
-export type DiffHunk = {
-  file: string;
-  header: string;
-  lines: string[];
 };

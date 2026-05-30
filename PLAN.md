@@ -2,76 +2,103 @@
 
 ## Context
 
-Phase 1 completed the Kyber layout prototype: sidebar, pane workspace, top bar, pane controls, and right review context. Phase 2 should not expand product scope into broader project, script, review, persistence, or agent-harness behavior.
+Phase 1 completed the Kyber layout prototype with mocked projects, worktrees, panes, scripts, and review context. The next move should not be terminal behavior yet. Before terminal interaction details, Kyber needs the real project/worktree navigation shape: adding a project, creating a branch/worktree, showing the folder tree, and leaving the center workspace empty until real panes are justified.
 
-Phase 2 is only about making terminal panes feel correct as an interaction model. The goal is to define and implement terminal-specific behavior in the existing mock UI before adding real process execution.
+Phase 2 therefore refocuses on project/worktree setup and navigation. The existing terminal/chat mock panes should be removed from the primary flow for now.
 
 ## Goal
 
-Improve terminal-pane behavior using local frontend state only.
+Make the shell feel like a real local project/worktree manager instead of a mock agent dashboard.
 
-A terminal pane should feel like a controllable terminal surface even though it still uses mock output. This phase should answer how terminal panes are selected, focused, typed into, scrolled, cleared, split, closed, and visually distinguished from chat panes.
+Target behavior:
+
+- Left sidebar can add a local project.
+- A selected project can create a new branch or worktree.
+- Right sidebar shows the selected project/worktree folder tree.
+- Middle pane shows an empty state, not mock agent panes.
 
 ## Scope
 
-Terminal behavior only:
+Project and worktree behavior only:
 
-- Terminal focus and active-pane behavior.
-- Keyboard input area for terminal-mode panes.
-- Mock command submission that appends typed lines to the terminal log.
-- Basic command history navigation for submitted mock commands.
-- Auto-scroll behavior when new terminal lines are appended.
-- Clear terminal action.
-- Terminal/chat mode toggle remains, but Phase 2 work is focused on the terminal side.
-- Split and close behavior should continue to work with terminal panes.
-- Empty-pane state should remain safe.
-- Terminal log should be capped to avoid unbounded frontend state growth.
+- Replace hard-coded project mock flow with frontend state that can add projects during the session.
+- Add a simple “Add project” UI in the left sidebar.
+- Store added projects in local Svelte state for this phase.
+- Add UI to create either:
+  - a new branch under the selected project, or
+  - a new worktree-like entry with branch/path metadata.
+- Show projects and worktrees in the left sidebar.
+- Show a folder tree in the right sidebar for the selected project/worktree.
+- Show a center empty state explaining that no agent panes are running yet.
+- Keep the current app visual shell and Tailwind styling.
 
 ## Non-goals
 
+- No terminal behavior work.
 - No PTY implementation.
-- No Tauri backend changes.
-- No `portable-pty` dependency.
-- No real process spawning.
-- No `codex`, `pi`, or `claude-code` execution.
-- No persistence.
+- No Tauri backend changes unless folder picking is already trivial and optional.
+- No real `git worktree` command execution.
+- No real branch creation through Git yet.
+- No real agent panes.
+- No process spawning.
+- No persistence across restart.
+- No database or config file.
 - No CLI/API.
-- No script/command launcher work beyond mock terminal input.
-- No xterm.js or full terminal emulator dependency.
-- No Git/review panel changes.
-- No sidebar IA changes unless needed to keep terminal state coherent.
+- No Git diff/review work in this phase.
 
 ## Approach
 
-Keep all behavior in Svelte local state and extend the existing Phase 1 components.
+Keep the implementation frontend-only and state-driven. The UI should model the intended behavior without performing filesystem or Git mutations yet.
 
-Recommended behavior:
+Recommended layout for Phase 2:
 
-- A terminal pane has an input row at the bottom when `viewMode === "terminal"`.
-- Typing and pressing Enter appends a prompt line like `$ <input>` and a deterministic mock response.
-- Up/Down arrows cycle through that pane’s command history.
-- `Ctrl+L` or a clear button clears the visible terminal log for that pane.
-- Appending terminal output scrolls the terminal viewport to the bottom unless the user has intentionally scrolled up.
-- Clicking anywhere in a pane selects it; clicking the terminal input also focuses it.
-- Split panes inherit terminal mode, terminal contents, and cwd, but get their own input/history state.
-- Closing the active pane keeps the existing safe fallback behavior.
-- Terminal logs are capped, for example to the latest 300 lines.
+```txt
+┌──────────────────────────────────────────────────────────────┐
+│ Top bar: selected project/worktree and setup state            │
+├─────────────────────┬──────────────────────┬─────────────────┤
+│ Left sidebar        │ Center               │ Right sidebar   │
+│                     │                      │                 │
+│ Add project         │ Empty state          │ Folder tree     │
+│ Projects            │ No running panes     │ Selected root   │
+│ Worktrees/branches  │ Next actions         │ Files/folders   │
+│ Create branch/tree  │                      │                 │
+└─────────────────────┴──────────────────────┴─────────────────┘
+```
+
+Data should remain local and explicit:
+
+- `Project` has `id`, `name`, `rootPath`, `worktrees`, and `files` or `tree`.
+- `Worktree` has `id`, `name`, `path`, `branch`, and `status`.
+- Folder tree data can be mocked from the project path for now, but should be attached to the selected project/worktree rather than hard-coded inside the right sidebar.
+
+Interaction details:
+
+- “Add project” can be a compact inline form with project name and path.
+- Creating a branch/worktree can be an inline form under the selected project.
+- After adding a project, select it automatically.
+- After creating a worktree/branch, select it automatically.
+- If no project exists, the left sidebar and center pane should guide the user to add one.
+- If a project exists but no worktree is selected, guide the user to select or create one.
 
 ## Files to modify
 
 - `src/agentic/types.ts`
-  - Add terminal behavior fields to `AgentPane`, such as optional `commandHistory`, `historyIndex`, or separate terminal state types if preferred.
+  - Adjust project/worktree/folder tree types as needed.
+  - Remove or de-emphasize pane-specific types only if they obstruct the new flow; otherwise leave them for later.
 - `src/agentic/mock-data.ts`
-  - Seed terminal panes with any additional mock terminal metadata required by the UI.
+  - Replace broad mock dashboard data with project/worktree/folder-tree seed data.
 - `src/agentic/AgenticLayout.svelte`
-  - Own terminal command submission, clear, history, and capped log updates.
-  - Ensure split panes receive independent terminal behavior state.
+  - Own project/worktree local state.
+  - Add handlers for add project, create branch, and create worktree.
+  - Render center empty state instead of pane workspace.
+- `src/agentic/Sidebar.svelte`
+  - Rework around add project, project selection, worktree selection, and branch/worktree creation controls.
+- `src/agentic/InspectorPanel.svelte`
+  - Reframe as folder tree for selected project/worktree.
 - `src/agentic/PaneWorkspace.svelte`
-  - Pass terminal behavior callbacks to pane cards.
+  - Replace active pane grid usage with an empty workspace state, or leave component as a reusable empty-state component.
 - `src/agentic/AgentPaneCard.svelte`
-  - Render terminal input row.
-  - Handle Enter, Up/Down history, Ctrl+L clear, and auto-scroll.
-  - Keep chat rendering unchanged except for preserving the existing toggle.
+  - Likely unused in this phase; avoid modifying unless needed for cleanup.
 
 Likely no changes needed:
 
@@ -82,28 +109,31 @@ Likely no changes needed:
 
 ## Reuse
 
-Reuse existing Phase 1 code:
+Reuse existing Phase 1 structure:
 
-- `src/agentic/AgenticLayout.svelte` for top-level pane state and split/close handlers.
-- `src/agentic/AgentPaneCard.svelte` for terminal/chat rendering and pane controls.
-- `src/agentic/PaneWorkspace.svelte` for active pane controls.
-- `src/agentic/mock-data.ts` for seed terminal logs.
-- `src/agentic/types.ts` for `AgentPane` and `ViewMode`.
-- `src/lib/cn.ts` and `src/agentic/styles.ts` for styling helpers.
+- `src/agentic/AgenticLayout.svelte` for top-level shell state.
+- `src/agentic/Sidebar.svelte` for left navigation.
+- `src/agentic/InspectorPanel.svelte` for the right-side panel, now folder tree instead of Git diff.
+- `src/agentic/PaneWorkspace.svelte` for the center region, now empty state.
+- `src/lib/cn.ts` for conditional styling.
+- Existing Tailwind theme tokens from `src/app.css`.
 
 ## Steps
 
-- [ ] Add terminal behavior state shape to the pane model.
-- [ ] Add a terminal input row to terminal-mode panes.
-- [ ] Submit typed commands on Enter and append prompt/output lines to the pane terminal log.
-- [ ] Add per-pane command history and Up/Down keyboard navigation.
-- [ ] Add clear terminal behavior via button and `Ctrl+L`.
-- [ ] Add auto-scroll-to-bottom for new terminal output.
-- [ ] Cap terminal logs to a fixed maximum line count.
-- [ ] Ensure split panes get independent input/history state.
-- [ ] Ensure close-pane fallback and empty state still work.
-- [ ] Preserve existing chat/terminal toggle behavior.
-- [ ] Run checks and build.
+- [x] Replace Phase 1 mock pane-first flow with project/worktree-first local state.
+- [x] Add local form state for creating a project with name and path.
+- [x] Add an “Add project” control to the left sidebar.
+- [x] Automatically select a newly added project.
+- [x] Add local form state for creating a branch/worktree under the selected project.
+- [x] Add branch/worktree creation controls to the left sidebar.
+- [x] Automatically select the newly created branch/worktree.
+- [x] Render projects and worktrees from state, not static-only mock sections.
+- [x] Replace center pane grid with an empty state for no running panes.
+- [x] Move folder/file tree responsibility to the right sidebar.
+- [x] Ensure the right sidebar reflects the selected project/worktree.
+- [x] Add empty states for no project and no selected worktree.
+- [x] Keep styling in Tailwind classes and existing theme tokens.
+- [x] Run checks and build.
 
 ## Verification
 
@@ -116,13 +146,10 @@ bun run build
 
 Manual checks:
 
-- Terminal panes show an input row.
-- Pressing Enter appends the command and mock response to that pane only.
-- Up/Down cycles through command history for that pane.
-- `Ctrl+L` clears the current terminal.
-- Clear button clears the current terminal.
-- New terminal output scrolls to the bottom.
-- Split panes preserve terminal content but maintain independent input/history after splitting.
-- Closing panes still chooses a safe next active pane.
-- Chat panes still render chat content and can toggle back to terminal.
-- No backend/Tauri behavior is added in this phase.
+- App opens with project/worktree navigation as the primary flow.
+- Left sidebar has an add-project control.
+- Adding a project updates the sidebar and selects the new project.
+- Creating a branch/worktree updates the selected project and selects the new entry.
+- Middle pane shows an empty state instead of mock terminal/chat panes.
+- Right sidebar shows a folder tree for the selected project/worktree.
+- No terminal behavior, PTY behavior, backend commands, or persistence are introduced.
