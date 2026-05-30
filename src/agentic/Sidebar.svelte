@@ -25,6 +25,9 @@
     onSelectPane: (id: string) => void;
   } = $props();
 
+  let expandedProjectIds = $state<string[]>(["kyber-ai"]);
+  let activeProject = $derived(projects.find((project) => project.id === activeProjectId) ?? projects[0]);
+
   function agentsFor(worktreeId: string) {
     return panes.filter((pane) => pane.worktreeId === worktreeId);
   }
@@ -32,8 +35,6 @@
   function scriptsFor(worktreeId: string) {
     return scripts.filter((script) => script.worktreeId === worktreeId);
   }
-
-  let expandedProjectIds = $state<string[]>(["kyber-ai"]);
 
   function projectIsExpanded(id: string) {
     return expandedProjectIds.includes(id);
@@ -59,10 +60,10 @@
   <div class="border-b border-border p-4">
     <div class="text-xs font-medium uppercase tracking-widest text-primary">Kyber</div>
     <h1 class="mt-2 text-lg font-semibold text-foreground">Agentic Control</h1>
-    <p class="mt-1 text-xs text-muted-foreground">folder → worktrees → agents + commands</p>
+    <p class="mt-1 text-xs text-muted-foreground">projects → worktrees → agents + commands</p>
   </div>
 
-  <div class="overflow-y-auto">
+  <div class="min-h-0 flex-1 overflow-y-auto">
     {#each projects as project (project.id)}
       <section class="border-b border-border">
         <button
@@ -101,7 +102,7 @@
                   <div class="mb-4">
                     <div class="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
                       <span>✧</span>
-                      <span>Agents</span>
+                      <span>Running agents</span>
                       <span class="h-px flex-1 bg-border"></span>
                       <span>{worktreeAgents.length}</span>
                     </div>
@@ -134,7 +135,7 @@
                   <div>
                     <div class="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
                       <span>▱</span>
-                      <span>Commands</span>
+                      <span>Scripts / commands</span>
                       <span class="h-px flex-1 bg-border"></span>
                       <span>{worktreeScripts.length}</span>
                     </div>
@@ -159,10 +160,21 @@
                 </div>
               </div>
             {/each}
-
           </div>
         {/if}
       </section>
     {/each}
+
+    <section class="border-b border-border p-4">
+      <div class="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <span>Files / context</span>
+        <span class="h-px flex-1 bg-border"></span>
+      </div>
+      <div class="rounded-xl border border-border bg-card/60 p-2 font-mono text-xs text-muted-foreground">
+        {#each activeProject?.files ?? [] as file (file)}
+          <div class="truncate rounded-lg px-2 py-1.5 hover:bg-accent hover:text-foreground">{file}</div>
+        {/each}
+      </div>
+    </section>
   </div>
 </aside>
