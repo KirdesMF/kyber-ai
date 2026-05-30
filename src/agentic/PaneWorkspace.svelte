@@ -1,46 +1,26 @@
 <script lang="ts">
-  import { cn } from "$lib/cn";
   import AgentPaneCard from "./AgentPaneCard.svelte";
-  import type { AgentPane, ViewMode } from "./types";
+  import type { AgentPane } from "./types";
 
-  let { panes, activePane, activePaneId, onSelectPane, onToggleView, onSplitPane, onClosePane }: {
+  let { panes, activePaneId, onSelectPane, onClosePane }: {
     panes: AgentPane[];
-    activePane: AgentPane | undefined;
     activePaneId: string;
     onSelectPane: (id: string) => void;
-    onToggleView: (mode: ViewMode) => void;
-    onSplitPane: (direction: "right" | "down") => void;
     onClosePane: (id: string) => void;
   } = $props();
+
+  let activePane = $derived(panes.find((pane) => pane.id === activePaneId) ?? panes[0]);
 </script>
 
-<div class="flex min-w-0 flex-1 flex-col bg-background p-4">
-  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-    <div>
-      <h2 class="text-xl font-semibold text-foreground">Agent panes</h2>
-      <p class="text-sm text-muted-foreground">Mock sessions now; PTY-backed harnesses later.</p>
-    </div>
-    <div class="flex items-center gap-2">
-      <div class="rounded-xl border border-border bg-muted p-1">
-        <button
-          type="button"
-          class={cn(
-            "rounded-lg px-3 py-1.5 text-sm",
-            activePane?.viewMode === "terminal" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-          )}
-          onclick={() => onToggleView("terminal")}
-        >Terminal</button>
-        <button
-          type="button"
-          class={cn(
-            "rounded-lg px-3 py-1.5 text-sm",
-            activePane?.viewMode === "chat" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-          )}
-          onclick={() => onToggleView("chat")}
-        >Chat</button>
-      </div>
-      <button type="button" class="rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground/80 hover:bg-accent" onclick={() => onSplitPane("right")}>Split right</button>
-      <button type="button" class="rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground/80 hover:bg-accent" onclick={() => onSplitPane("down")}>Split down</button>
+<div class="flex min-w-0 flex-1 flex-col bg-background p-3">
+  <div class="mb-3 shrink-0 rounded-2xl border border-border bg-card px-3 py-2">
+    <div class="text-sm font-medium text-foreground">Terminals</div>
+    <div class="truncate text-xs text-muted-foreground">
+      {#if activePane}
+        Active: {activePane.title} · {activePane.harness} · {activePane.cwd}
+      {:else}
+        No active terminal.
+      {/if}
     </div>
   </div>
 
@@ -56,8 +36,11 @@
       {/each}
     </div>
   {:else}
-    <div class="grid flex-1 place-items-center rounded-2xl border border-dashed border-border text-muted-foreground">
-      All mock panes are closed. Refresh to restore the Phase 1 seed data.
+    <div class="grid flex-1 place-items-center rounded-2xl border border-dashed border-border text-center text-muted-foreground">
+      <div>
+        <div class="text-sm font-medium text-foreground">No terminals to show.</div>
+        <div class="mt-1 text-xs">Launch controls come with the runner phase.</div>
+      </div>
     </div>
   {/if}
 </div>

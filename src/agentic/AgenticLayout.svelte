@@ -2,12 +2,13 @@
   import InspectorPanel from "./InspectorPanel.svelte";
   import PaneWorkspace from "./PaneWorkspace.svelte";
   import Sidebar from "./Sidebar.svelte";
-  import TopBar from "./TopBar.svelte";
-  import { basePanes, goal, workspace } from "./mock-data";
-  import type { AgentPane, ViewMode } from "./types";
+  import { basePanes, projects, scripts } from "./mock-data";
+  import type { AgentPane } from "./types";
 
   let panes = $state<AgentPane[]>(basePanes);
-  let activePaneId = $state(basePanes[0].id);
+  let activePaneId = $state(basePanes[0]?.id ?? "");
+  let activeProjectId = $state(projects[0]?.id ?? "");
+  let activeWorktreeId = $state(projects[0]?.worktrees[0]?.id ?? "");
 
   let activePane = $derived(panes.find((pane) => pane.id === activePaneId) ?? panes[0]);
 
@@ -15,66 +16,54 @@
     activePaneId = id;
   }
 
-  function toggleView(mode: ViewMode) {
-    panes = panes.map((pane) => (pane.id === activePaneId ? { ...pane, viewMode: mode } : pane));
+  function selectProject(id: string) {
+    const nextProject = projects.find((project) => project.id === id);
+
+    if (!nextProject) return;
+
+    activeProjectId = id;
+    activeWorktreeId = nextProject.worktrees[0]?.id ?? "";
   }
 
-  function splitPane(direction: "right" | "down") {
-    const source = activePane;
-    if (!source) return;
-
-    const copyId = `pane-${direction}-${Date.now()}`;
-    panes = [
-      ...panes,
-      {
-        ...source,
-        id: copyId,
-        title: `${source.title} ${direction === "right" ? "↔" : "↕"}`,
-        role: `Mock split ${direction}`,
-        status: "idle",
-        sessionId: `mock_${panes.length + 1}`,
-        startedAt: "just now",
-        terminal: [
-          `$ kyber split --${direction} --from ${source.id}`,
-          "Created mock pane. Real PTY/session spawning arrives in a later phase.",
-          "Pane is selectable and uses the same inspector contract."
-        ],
-        chat: [
-          { speaker: "system", text: `Mock ${direction} split created from ${source.title}.` },
-          { speaker: "agent", text: "When the CLI/API exists, this action can be called by another agent." }
-        ]
-      }
-    ];
-    activePaneId = copyId;
+  function selectWorktree(id: string) {
+    activeWorktreeId = id;
   }
 
   function closePane(id: string) {
-    const remaining = panes.filter((pane) => pane.id !== id);
-    panes = remaining;
-    if (activePaneId === id && remaining.length > 0) {
-      activePaneId = remaining[0].id;
-    }
+    const index = panes.findIndex((pane) => pane.id === id);
+    const nextPanes = panes.filter((pane) => pane.id !== id);
+
+    panes = nextPanes;
+
+    if (activePaneId !== id) return;
+
+    activePaneId = nextPanes[index]?.id ?? nextPanes[index - 1]?.id ?? nextPanes[0]?.id ?? "";
   }
 </script>
 
 <main class="flex h-svh overflow-hidden bg-background text-foreground">
-  <Sidebar {workspace} {panes} {activePaneId} {goal} onSelectPane={selectPane} />
+  <Sidebar
+    {projects}
+    {activeProjectId}
+    {activeWorktreeId}
+    {panes}
+    {activePaneId}
+    {scripts}
+    onSelectProject={selectProject}
+    onSelectWorktree={selectWorktree}
+    onSelectPane={selectPane}
+  />
 
   <section class="flex min-w-0 flex-1 flex-col">
-    <TopBar {workspace} />
-
     <div class="flex min-h-0 flex-1">
       <PaneWorkspace
         {panes}
-        {activePane}
         {activePaneId}
         onSelectPane={selectPane}
-        onToggleView={toggleView}
-        onSplitPane={splitPane}
         onClosePane={closePane}
       />
 
-      <InspectorPanel {activePane} {goal} />
+      <InspectorPanel />
     </div>
   </section>
 </main>

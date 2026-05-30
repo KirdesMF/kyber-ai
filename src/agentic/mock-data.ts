@@ -1,4 +1,4 @@
-import type { AgentPane, Goal, Workspace } from "./types";
+import type { AgentPane, ChangedFile, DiffHunk, Goal, Project, ScriptCommand, Workspace } from "./types";
 
 export const workspace: Workspace = {
   name: "Kyber / agentic-lab",
@@ -6,6 +6,64 @@ export const workspace: Workspace = {
   branch: "phase-1-layout",
   health: "3 mock sessions restored"
 };
+
+export const projects: Project[] = [
+  {
+    id: "kyber-ai",
+    name: "kyber-ai",
+    rootPath: "~/code/kyber-ai",
+    worktrees: [
+      { id: "kyber-main", name: "main", path: "~/code/kyber-ai", branch: "phase-1-layout", status: "dirty" },
+      { id: "kyber-pty", name: "pty-runner", path: "~/code/kyber-ai-pty", branch: "pty-runner", status: "clean" }
+    ],
+    files: ["src/agentic/AgenticLayout.svelte", "src/agentic/Sidebar.svelte", "src/agentic/InspectorPanel.svelte", "PLAN.md"]
+  },
+  {
+    id: "agentic-lab",
+    name: "agentic-lab",
+    rootPath: "~/code/agentic-lab",
+    worktrees: [
+      { id: "lab-main", name: "main", path: "~/code/agentic-lab", branch: "main", status: "clean" }
+    ],
+    files: ["README.md", "scripts/dev.ts", "goals/layout.md"]
+  }
+];
+
+export const scripts: ScriptCommand[] = [
+  { id: "dev", worktreeId: "kyber-main", label: "Dev server", command: "bun run dev", status: "running" },
+  { id: "check", worktreeId: "kyber-main", label: "Svelte check", command: "bun run check", status: "idle" },
+  { id: "build", worktreeId: "kyber-main", label: "Build", command: "bun run build", status: "idle" },
+  { id: "pty-dev", worktreeId: "kyber-pty", label: "PTY dev", command: "bun run tauri dev", status: "idle" },
+  { id: "lab-dev", worktreeId: "lab-main", label: "Lab dev", command: "bun run dev", status: "idle" }
+];
+
+export const changedFiles: ChangedFile[] = [
+  { path: "src/agentic/Sidebar.svelte", status: "modified", additions: 42, deletions: 18 },
+  { path: "src/agentic/InspectorPanel.svelte", status: "modified", additions: 35, deletions: 12 },
+  { path: "src/agentic/types.ts", status: "added", additions: 31, deletions: 0 }
+];
+
+export const diffHunks: DiffHunk[] = [
+  {
+    file: "src/agentic/Sidebar.svelte",
+    header: "@@ project navigation @@",
+    lines: [
+      "- <section>Goal</section>",
+      "+ <section>Projects</section>",
+      "+ <section>Worktrees</section>",
+      "+ <section>Scripts / commands</section>"
+    ]
+  },
+  {
+    file: "src/agentic/InspectorPanel.svelte",
+    header: "@@ review context @@",
+    lines: [
+      "- <div>Recovery metadata</div>",
+      "+ <div>Changed files</div>",
+      "+ <div>Mock diff hunk</div>"
+    ]
+  }
+];
 
 export const goal: Goal = {
   title: "Design the persistent agent pane manager",
@@ -25,6 +83,7 @@ export const basePanes: AgentPane[] = [
     harness: "pi",
     role: "Build UI shell",
     status: "running",
+    worktreeId: "kyber-main",
     cwd: "~/code/kyber-ai",
     command: "pi --dangerously-skip-permissions",
     sessionId: "sess_8fd2",
@@ -50,6 +109,7 @@ export const basePanes: AgentPane[] = [
     harness: "claude-code",
     role: "Review UX model",
     status: "idle",
+    worktreeId: "kyber-main",
     cwd: "~/code/kyber-ai",
     command: "claude-code --continue",
     sessionId: "sess_41ac",
@@ -74,6 +134,7 @@ export const basePanes: AgentPane[] = [
     harness: "codex",
     role: "Find extraction seams",
     status: "running",
+    worktreeId: "kyber-pty",
     cwd: "~/code/kyber-ai/src/routes",
     command: "codex --model gpt-5-codex",
     sessionId: "sess_b913",
