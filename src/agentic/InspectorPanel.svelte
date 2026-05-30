@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ChevronDown, Circle, Folder } from "@lucide/svelte";
   import type { FolderNode, Project, Worktree } from "./types";
 
   let {
@@ -16,8 +17,13 @@
       class="flex items-center gap-2 rounded-lg px-2 py-1.5 font-mono text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
       style:padding-left={`${depth * 16 + 8}px`}
     >
-      <span class="w-4 text-xs">{node.type === "folder" ? "▾" : ""}</span>
-      <span>{node.type === "folder" ? "📁" : "◦"}</span>
+      {#if node.type === "folder"}
+        <ChevronDown class="h-3 w-3 shrink-0" />
+        <Folder class="h-3.5 w-3.5 shrink-0" />
+      {:else}
+        <span class="w-3 shrink-0"></span>
+        <Circle class="h-2 w-2 shrink-0" />
+      {/if}
       <span class="truncate">{node.name}</span>
     </div>
     {#if node.children?.length}
@@ -44,8 +50,8 @@
 
       <div class="rounded-2xl border border-border bg-background p-2">
         <div class="flex items-center gap-2 rounded-lg px-2 py-1.5 font-mono text-sm text-foreground">
-          <span class="w-4 text-xs">▾</span>
-          <span>📁</span>
+          <ChevronDown class="h-3 w-3 shrink-0" />
+          <Folder class="h-3.5 w-3.5 shrink-0" />
           <span class="truncate">{activeProject.name}</span>
         </div>
         {@render tree(activeWorktree.tree, 1)}
