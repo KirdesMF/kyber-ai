@@ -1,95 +1,110 @@
-# Kyber Phase 4 Persist Projects Plan
+# Kyber Phase 5 Git-Aware Folder State Plan
 
 ## Context
 
-Phase 3 added real local folder projects: the left `FolderPlus` button opens the native folder picker, selected folders become project tabs, and the right panel lazily loads folder contents. The center pane remains empty.
+Phase 4 made local folder projects persistent. Kyber can now add real folders, restore them after restart, lazily browse folder trees, remove projects, and refresh the selected folder tree.
 
-Projects are still session-only. If the app restarts, selected folders and the active selection are lost. Phase 4 should persist local folder projects and restore them on app launch.
+The next step is to make folder projects Git-aware. Kyber should detect whether a folder is a Git repository and show basic repository state: current branch, dirty/clean status, and changed files.
 
 ## Approach
 
-Use Tauri Store for lightweight local persistence. This is enough for project metadata and active selection; SQLite is too early.
+Use the local `git` CLI from Rust for this phase. This is simpler than adding a Git library and matches what developers already have installed. Keep the implementation read-only.
 
-Persist only stable metadata:
+Add a Tauri command:
 
-- project `id`
-- project `name`
-- project `rootPath`
-- worktree `id`
-- worktree `name`
-- worktree `path`
-- worktree `branch`
-- worktree `status`
-- active project id
-- active worktree id
+```rust
+read_git_status(path: String) -> Result<GitStatus, String>
+```
 
-Do not persist deeply loaded folder trees. On app launch, restore project metadata and reload each root worktree's immediate children with the existing `read_folder_tree` Tauri command. Nested folders remain lazy-loaded on expand.
+Frontend shape:
 
-Add minimal management actions:
+```ts
+type GitStatus = {
+  isRepo: boolean;
+  branch: string;
+  isDirty: boolean;
+  changedFiles: GitChangedFile[];
+};
 
-- Remove a project from the left pane.
-- Refresh the selected folder tree from disk.
+type GitChangedFile = {
+  path: string;
+  status: string;
+};
+```
 
-Keep scope narrow:
+Suggested Git commands:
 
-- No Git detection.
-- No clone.
-- No terminal/PTY behavior.
-- No agent panes.
-- No database.
+```bash
+git -C <path> rev-parse --is-inside-work-tree
+git -C <path> branch --show-current
+git -C <path> status --porcelain
+```
+
+Behavior:
+
+- When a project is added, read its Git status.
+- When projects are restored, re-read Git status for each root worktree.
+- When selecting a project/worktree, ensure the right panel reflects that worktree’s Git state.
+- When refreshing the selected folder tree, also refresh Git status.
+- If a folder is not a Git repo, show a quiet “not a Git repository” state.
+- If `git` is missing or errors, show a user-visible but non-fatal message.
+
+Keep the feature read-only. Do not create branches, worktrees, commits, or clones in this phase.
 
 ## Files to modify
 
-- `package.json`
-  - Add `@tauri-apps/plugin-store`.
-- `src-tauri/Cargo.toml`
-  - Add `tauri-plugin-store`.
 - `src-tauri/src/lib.rs`
-  - Register the Tauri store plugin.
-- `src-tauri/capabilities/default.json`
-  - Add `store:default` permission.
+  - Add `GitStatus` and `GitChangedFile` response types.
+  - Add `read_git_status` Tauri command.
+  - Register the command in `generate_handler!`.
 - `src/agentic/types.ts`
-  - Add persistence shape types if useful, for example `PersistedProject` and `PersistedWorkspaceState`.
+  - Add `GitStatus` and `GitChangedFile` types.
+  - Add optional `gitStatus` to `Worktree`.
+  - Update persisted state as needed; recommended: do not persist Git status, re-read it on restore.
 - `src/agentic/AgenticLayout.svelte`
-  - Load stored projects on mount.
-  - Rehydrate root folder trees with `read_folder_tree`.
-  - Save projects and active selection after add/remove/select.
-  - Add refresh selected worktree behavior.
+  - Read Git status when adding a folder project.
+  - Re-read Git status when restoring persisted projects.
+  - Add a refresh helper for selected worktree Git status.
+  - Refresh Git status together with folder tree refresh.
 - `src/agentic/Sidebar.svelte`
-  - Add remove project action.
-  - Keep add folder behavior as-is.
+  - Show current branch and clean/dirty state in the folder/worktree tab.
+  - Keep this compact.
 - `src/agentic/InspectorPanel.svelte`
-  - Add refresh action for the selected root tree if needed.
+  - Show selected worktree Git status below or near the folder tree.
+  - Show changed files list when dirty.
+  - Show non-repo state when `isRepo` is false.
 
 Likely no changes needed:
 
+- `package.json`
+- `src-tauri/Cargo.toml`
+- `src-tauri/capabilities/default.json`
 - `src/agentic/PaneWorkspace.svelte`
-- `src/routes/+page.svelte`
-- `src/app.css`
 
 ## Reuse
 
-- Existing `read_folder_tree` command for root tree reload and refresh.
-- Existing lazy child loading in `InspectorPanel.svelte`.
-- Existing local project/worktree model.
-- Existing left-pane folder tabs and right-pane folder tree.
+- Existing project/worktree state in `AgenticLayout.svelte`.
+- Existing refresh action in `InspectorPanel.svelte`.
+- Existing persisted metadata flow from Phase 4.
+- Existing `Worktree.status` clean/dirty UI space in the left pane can be reused or replaced with `gitStatus`.
 
 ## Steps
 
-- [x] Add Tauri Store JS and Rust dependencies.
-- [x] Register the Tauri Store plugin.
-- [x] Add `store:default` to app capabilities.
-- [x] Define persisted project/workspace state types.
-- [x] Load persisted workspace state on app mount.
-- [x] Rehydrate each restored root folder tree with `read_folder_tree`.
-- [x] Persist project list after adding a folder project.
-- [x] Persist active project/worktree selection after selection changes.
-- [x] Add remove project action in the left pane.
-- [x] Persist project list after removal and choose a safe next active project.
-- [x] Add refresh selected folder tree action.
-- [x] Ensure nested folder lazy loading still works after restore.
+- [x] Add Git status types to Rust.
+- [x] Implement `read_git_status` using the local `git` CLI.
+- [x] Parse `git status --porcelain` into changed file entries.
+- [x] Register `read_git_status` in the Tauri invoke handler.
+- [x] Add Git status types to frontend shared types.
+- [x] Add optional `gitStatus` to worktrees.
+- [x] Load Git status when adding a folder project.
+- [x] Re-read Git status when restoring persisted projects.
+- [x] Refresh selected worktree Git status from the existing refresh action.
+- [x] Show branch and clean/dirty state in the left pane.
+- [x] Show Git status and changed files in the right pane.
+- [x] Handle non-Git folders gracefully.
+- [x] Handle missing `git` or Git command errors without crashing.
 - [x] Run checks and build.
-- [x] Manually verify projects survive app restart.
+- [x] Manually test with a clean Git repo, dirty Git repo, and non-Git folder.
 
 ## Verification
 
@@ -98,17 +113,14 @@ Run:
 ```bash
 bun run check
 bun run build
-bun run tauri dev
+cd src-tauri && cargo check
 ```
 
 Manual checks:
 
-- Add a local folder project.
-- Restart the app.
-- The project tab appears again.
-- The previously selected project/worktree is restored when possible.
-- The right panel shows the restored root folder's immediate children.
-- Expanding nested folders still lazy-loads children.
-- Removing a project deletes it from the stored project list.
-- Refresh reloads the selected root folder tree from disk.
-- No Git, clone, terminal, PTY, or agent behavior is added.
+- Add a clean Git repo folder: branch is shown and status is clean.
+- Add a dirty Git repo folder: status is dirty and changed files appear.
+- Add a non-Git folder: UI shows it is not a Git repository without error.
+- Refresh updates branch/status/changed files.
+- Restart restores projects and re-reads Git status.
+- No clone, branch creation, commit, terminal, PTY, or agent behavior is added.

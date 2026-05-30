@@ -114,6 +114,29 @@
           {@render tree(activeWorktree.tree, 1)}
         </div>
       </section>
+
+      <section class="rounded-2xl border border-border bg-card p-3">
+        {#if activeWorktree.gitStatus?.isRepo}
+          <div class="flex items-center gap-2 text-xs text-muted-foreground">
+            <span class={cn("h-2 w-2 rounded-full", activeWorktree.gitStatus.isDirty ? "bg-warning" : "bg-success")}></span>
+            <span class="font-medium text-foreground">{activeWorktree.gitStatus.branch || "detached"}</span>
+            <span>{activeWorktree.gitStatus.isDirty ? "dirty" : "clean"}</span>
+          </div>
+
+          {#if activeWorktree.gitStatus.changedFiles.length > 0}
+            <div class="mt-3 flex flex-col gap-1">
+              {#each activeWorktree.gitStatus.changedFiles as file (`${file.status}-${file.path}`)}
+                <div class="flex items-center gap-2 rounded-lg bg-background px-2 py-1.5 font-mono text-xs text-muted-foreground">
+                  <span class="w-6 shrink-0 text-warning">{file.status}</span>
+                  <span class="truncate text-foreground/80">{file.path}</span>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        {:else}
+          <div class="text-xs text-muted-foreground">Not a Git repository.</div>
+        {/if}
+      </section>
     {/key}
 
   {:else}

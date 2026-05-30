@@ -44,6 +44,18 @@ export type FolderNode = {
   children?: FolderNode[];
 };
 
+export type GitChangedFile = {
+  path: string;
+  status: string;
+};
+
+export type GitStatus = {
+  isRepo: boolean;
+  branch: string;
+  isDirty: boolean;
+  changedFiles: GitChangedFile[];
+};
+
 export type Worktree = {
   id: string;
   name: string;
@@ -51,6 +63,7 @@ export type Worktree = {
   branch: string;
   status: "clean" | "dirty";
   tree: FolderNode[];
+  gitStatus?: GitStatus;
 };
 
 export type Project = {
@@ -71,7 +84,7 @@ export type NewWorktreeInput = {
   path: string;
 };
 
-export type PersistedWorktree = Omit<Worktree, "tree">;
+export type PersistedWorktree = Omit<Worktree, "tree" | "gitStatus">;
 
 export type PersistedProject = Omit<Project, "worktrees"> & {
   worktrees: PersistedWorktree[];

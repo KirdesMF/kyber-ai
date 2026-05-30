@@ -109,8 +109,13 @@
                     onclick={() => selectWorktree(worktree)}
                   >
                     <span class="min-w-0 flex-1">
-                      <span class="block truncate text-xs font-medium text-foreground">{worktree.name}</span>
-                      <span class="block truncate font-mono text-[10px] text-muted-foreground">{worktree.branch} · {worktree.path}</span>
+                      <span class="flex items-center gap-1.5 truncate text-xs font-medium text-foreground">
+                        <span class="truncate">{worktree.gitStatus?.isRepo ? worktree.gitStatus.branch || "detached" : worktree.name}</span>
+                        {#if worktree.gitStatus?.isRepo}
+                          <span class={cn("h-1.5 w-1.5 shrink-0 rounded-full", worktree.gitStatus.isDirty ? "bg-warning" : "bg-success")}></span>
+                        {/if}
+                      </span>
+                      <span class="block truncate font-mono text-[10px] text-muted-foreground">{worktree.gitStatus?.isRepo ? (worktree.gitStatus.isDirty ? "dirty" : "clean") : "not git"} · {worktree.path}</span>
                     </span>
                   </button>
                 {/each}

@@ -7,7 +7,7 @@
   import PaneWorkspace from "./PaneWorkspace.svelte";
   import Sidebar from "./Sidebar.svelte";
   import { projects as seedProjects } from "./mock-data";
-  import type { FolderNode, PersistedProject, PersistedWorkspaceState, Project, Worktree } from "./types";
+  import type { FolderNode, GitStatus, PersistedProject, PersistedWorkspaceState, Project, Worktree } from "./types";
 
   const STORE_PATH = "workspace.json";
   const STORE_KEY = "workspace";
@@ -42,12 +42,16 @@
       id: project.id,
       name: project.name,
       rootPath: project.rootPath,
-      worktrees: project.worktrees.map(({ tree: _tree, ...worktree }) => worktree)
+      worktrees: project.worktrees.map(({ tree: _tree, gitStatus: _gitStatus, ...worktree }) => worktree)
     };
   }
 
   async function readTree(path: string) {
     return await invoke<FolderNode[]>("read_folder_tree", { path });
+  }
+
+  async function readGitStatus(path: string) {
+    return await invoke<GitStatus>("read_git_status", { path });
   }
 
   async function restoreWorkspace() {
@@ -61,10 +65,17 @@
         persisted.projects.map(async (project) => ({
           ...project,
           worktrees: await Promise.all(
-            project.worktrees.map(async (worktree) => ({
-              ...worktree,
-              tree: await readTree(worktree.path).catch(() => [])
-            }))
+            project.worktrees.map(async (worktree) => {
+              const gitStatus = await readGitStatus(worktree.path).catch(() => undefined);
+
+              return {
+                ...worktree,
+                branch: gitStatus?.branch || worktree.branch,
+                status: gitStatus?.isDirty ? "dirty" as const : "clean" as const,
+                gitStatus,
+                tree: await readTree(worktree.path).catch(() => [])
+              };
+            })
           )
         }))
       );
@@ -151,15 +162,19 @@
 
       if (!selected || Array.isArray(selected)) return;
 
-      const tree = await readTree(selected);
+      const [tree, gitStatus] = await Promise.all([
+        readTree(selected),
+        readGitStatus(selected).catch(() => undefined)
+      ]);
       const name = basename(selected);
       const id = `${slug(name)}-${Date.now()}`;
       const mainWorktree: Worktree = {
         id: `${id}-main`,
         name: "main",
         path: selected,
-        branch: "main",
-        status: "clean",
+        branch: gitStatus?.branch || "main",
+        status: gitStatus?.isDirty ? "dirty" : "clean",
+        gitStatus,
         tree
       };
       const project: Project = {
@@ -200,12 +215,23 @@
     projectError = "";
 
     try {
-      const tree = await readTree(activeWorktree.path);
+      const [tree, gitStatus] = await Promise.all([
+        readTree(activeWorktree.path),
+        readGitStatus(activeWorktree.path).catch(() => undefined)
+      ]);
 
       projects = projects.map((project) => ({
         ...project,
         worktrees: project.worktrees.map((worktree) =>
-          worktree.id === activeWorktree.id ? { ...worktree, tree } : worktree
+          worktree.id === activeWorktree.id
+            ? {
+              ...worktree,
+              branch: gitStatus?.branch || worktree.branch,
+              status: gitStatus?.isDirty ? "dirty" : "clean",
+              gitStatus,
+              tree
+            }
+            : worktree
         )
       }));
     } catch (error) {
