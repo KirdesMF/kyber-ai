@@ -1,139 +1,102 @@
-# Kyber Phase 2 Terminal Behavior Plan
+# Kyber Phase 3 Real Folder Projects Plan
 
 ## Context
 
-Phase 1 completed the Kyber layout prototype with mocked projects, worktrees, panes, scripts, and review context. The next move should not be terminal behavior yet. Before terminal interaction details, Kyber needs the real project/worktree navigation shape: adding a project, creating a branch/worktree, showing the folder tree, and leaving the center workspace empty until real panes are justified.
+Phase 2 simplified Kyber into a project/folder-first shell: folder tabs in the left pane, an empty center pane, and a right panel that displays a folder tree. The current “add project” flow is still fake: it uses text inputs and creates a mocked tree.
 
-Phase 2 therefore refocuses on project/worktree setup and navigation. The existing terminal/chat mock panes should be removed from the primary flow for now.
-
-## Goal
-
-Make the shell feel like a real local project/worktree manager instead of a mock agent dashboard.
-
-Target behavior:
-
-- Left sidebar can add a local project.
-- A selected project can create a new branch or worktree.
-- Right sidebar shows the selected project/worktree folder tree.
-- Middle pane shows an empty state, not mock agent panes.
-
-## Scope
-
-Project and worktree behavior only:
-
-- Replace hard-coded project mock flow with frontend state that can add projects during the session.
-- Add a simple “Add project” UI in the left sidebar.
-- Store added projects in local Svelte state for this phase.
-- Add UI to create either:
-  - a new branch under the selected project, or
-  - a new worktree-like entry with branch/path metadata.
-- Show projects and worktrees in the left sidebar.
-- Show a folder tree in the right sidebar for the selected project/worktree.
-- Show a center empty state explaining that no agent panes are running yet.
-- Keep the current app visual shell and Tailwind styling.
-
-## Non-goals
-
-- No terminal behavior work.
-- No PTY implementation.
-- No Tauri backend changes unless folder picking is already trivial and optional.
-- No real `git worktree` command execution.
-- No real branch creation through Git yet.
-- No real agent panes.
-- No process spawning.
-- No persistence across restart.
-- No database or config file.
-- No CLI/API.
-- No Git diff/review work in this phase.
+The next phase should make projects real local folders. Clicking the `+` button in the left pane should open the native folder picker/Finder. After the user selects a folder, Kyber should add it as a project tab and the right panel should show that folder’s real directory tree.
 
 ## Approach
 
-Keep the implementation frontend-only and state-driven. The UI should model the intended behavior without performing filesystem or Git mutations yet.
+Use Tauri for native OS integration and filesystem reads while keeping the Svelte UI state-driven.
 
-Recommended layout for Phase 2:
+Recommended implementation:
 
-```txt
-┌──────────────────────────────────────────────────────────────┐
-│ Top bar: selected project/worktree and setup state            │
-├─────────────────────┬──────────────────────┬─────────────────┤
-│ Left sidebar        │ Center               │ Right sidebar   │
-│                     │                      │                 │
-│ Add project         │ Empty state          │ Folder tree     │
-│ Projects            │ No running panes     │ Selected root   │
-│ Worktrees/branches  │ Next actions         │ Files/folders   │
-│ Create branch/tree  │                      │                 │
-└─────────────────────┴──────────────────────┴─────────────────┘
-```
+- Add Tauri dialog support so the left-pane `+` button opens a native directory picker.
+- Add a small Tauri command to read one selected directory level at a time and return its immediate files/folders.
+- Keep selected folders in Svelte local state for now; no persistence yet.
+- Derive project name from the selected folder basename.
+- Treat the selected folder as the default `main` worktree for this phase.
+- Replace the bottom add-project text form with direct folder picking.
+- Update the right panel using lazy-loaded real directory entries returned by the backend.
+- Keep the middle pane empty.
 
-Data should remain local and explicit:
+Use a backend command for reading the directory tree instead of exposing broad frontend filesystem permissions. This keeps filesystem access narrow and easy to control.
 
-- `Project` has `id`, `name`, `rootPath`, `worktrees`, and `files` or `tree`.
-- `Worktree` has `id`, `name`, `path`, `branch`, and `status`.
-- Folder tree data can be mocked from the project path for now, but should be attached to the selected project/worktree rather than hard-coded inside the right sidebar.
+For this phase, plain Rust filesystem APIs are enough. Use `std::fs::read_dir` for a single directory level; no extra directory-walking crate is required. This is more responsive than recursively walking the project during add because folders start closed and their children are loaded only when expanded.
 
-Interaction details:
+Tree-reading constraints:
 
-- “Add project” can be a compact inline form with project name and path.
-- Creating a branch/worktree can be an inline form under the selected project.
-- After adding a project, select it automatically.
-- After creating a worktree/branch, select it automatically.
-- If no project exists, the left sidebar and center pane should guide the user to add one.
-- If a project exists but no worktree is selected, guide the user to select or create one.
+- Read only the requested directory's immediate children.
+- Show all folders, including `.git`, `node_modules`, build outputs, and hidden folders.
+- Sort folders before files, then alphabetically.
+- Lazy-load a folder's children when the user expands that folder.
+- Cache loaded children in frontend state after first expansion.
+- Return errors as user-visible messages instead of crashing the UI.
 
 ## Files to modify
 
+- `package.json`
+  - Add Tauri dialog JS package if needed: `@tauri-apps/plugin-dialog`.
+- `src-tauri/Cargo.toml`
+  - Add `tauri-plugin-dialog` if using the Tauri dialog plugin.
+- `src-tauri/src/lib.rs`
+  - Register dialog plugin if needed.
+  - Add `read_folder_tree(path: String) -> Result<Vec<FolderNode>, String>` for immediate children only.
+  - Remove or ignore the starter `greet` command if it is no longer useful.
+- `src-tauri/capabilities/default.json`
+  - Add required dialog permission if the dialog plugin needs it.
 - `src/agentic/types.ts`
-  - Adjust project/worktree/folder tree types as needed.
-  - Remove or de-emphasize pane-specific types only if they obstruct the new flow; otherwise leave them for later.
-- `src/agentic/mock-data.ts`
-  - Replace broad mock dashboard data with project/worktree/folder-tree seed data.
+  - Ensure `FolderNode` matches the Rust response shape.
+  - Add small frontend error/loading state types if useful.
 - `src/agentic/AgenticLayout.svelte`
-  - Own project/worktree local state.
-  - Add handlers for add project, create branch, and create worktree.
-  - Render center empty state instead of pane workspace.
+  - Replace mocked add-project handler with native folder selection and root child loading.
+  - Add loading/error state for folder import.
+  - Create a project/worktree from the selected folder and returned tree.
 - `src/agentic/Sidebar.svelte`
-  - Rework around add project, project selection, worktree selection, and branch/worktree creation controls.
+  - Make the bottom `+` button call the folder picker directly.
+  - Remove the leftover text-entry add-project form.
+  - Optionally show loading state while selecting/reading a folder.
 - `src/agentic/InspectorPanel.svelte`
-  - Reframe as folder tree for selected project/worktree.
-- `src/agentic/PaneWorkspace.svelte`
-  - Replace active pane grid usage with an empty workspace state, or leave component as a reusable empty-state component.
-- `src/agentic/AgentPaneCard.svelte`
-  - Likely unused in this phase; avoid modifying unless needed for cleanup.
+  - Continue rendering `activeWorktree.tree`, now populated from the real filesystem.
+  - Add folder expand/collapse with lazy child loading.
+  - Add an empty/error state if the tree cannot be loaded.
+- `src/agentic/mock-data.ts`
+  - Keep only seed/demo data if still useful, or start with no projects if the desired app start is empty.
 
 Likely no changes needed:
 
-- `src-tauri/**`
 - `src/routes/+page.svelte`
 - `src/app.css`
 - `vite.config.js`
+- `src/agentic/PaneWorkspace.svelte` except for small copy updates if needed.
 
 ## Reuse
 
-Reuse existing Phase 1 structure:
+Reuse existing Phase 2 structure:
 
-- `src/agentic/AgenticLayout.svelte` for top-level shell state.
-- `src/agentic/Sidebar.svelte` for left navigation.
-- `src/agentic/InspectorPanel.svelte` for the right-side panel, now folder tree instead of Git diff.
-- `src/agentic/PaneWorkspace.svelte` for the center region, now empty state.
-- `src/lib/cn.ts` for conditional styling.
-- Existing Tailwind theme tokens from `src/app.css`.
+- `Sidebar.svelte` left-pane folder tabs and `+` button.
+- `AgenticLayout.svelte` as the owner of project/worktree state.
+- `InspectorPanel.svelte` folder tree rendering.
+- `FolderNode`, `Project`, and `Worktree` models from `types.ts`.
+- Existing Tailwind styling and `cn` helper.
 
 ## Steps
 
-- [x] Replace Phase 1 mock pane-first flow with project/worktree-first local state.
-- [x] Add local form state for creating a project with name and path.
-- [x] Add an “Add project” control to the left sidebar.
-- [x] Automatically select a newly added project.
-- [x] Add local form state for creating a branch/worktree under the selected project.
-- [x] Add branch/worktree creation controls to the left sidebar.
-- [x] Automatically select the newly created branch/worktree.
-- [x] Render projects and worktrees from state, not static-only mock sections.
-- [x] Replace center pane grid with an empty state for no running panes.
-- [x] Move folder/file tree responsibility to the right sidebar.
-- [x] Ensure the right sidebar reflects the selected project/worktree.
-- [x] Add empty states for no project and no selected worktree.
-- [x] Keep styling in Tailwind classes and existing theme tokens.
+- [x] Add and configure the Tauri dialog plugin/dependency if needed.
+- [x] Add a Rust `FolderNode` response type matching the frontend tree model.
+- [x] Implement `read_folder_tree` as a single-directory-level Rust helper.
+- [x] Sort folders before files and alphabetically while preserving all folder names.
+- [x] Register the `read_folder_tree` Tauri command.
+- [x] Add required Tauri permissions/capabilities.
+- [x] Replace the sidebar add-project form with a direct native folder picker action.
+- [x] After folder selection, call `read_folder_tree` for the selected root path.
+- [x] Create and select a project from the folder basename/path and returned tree.
+- [x] Ensure the right panel renders the real selected folder tree.
+- [x] Add loading and error UI for folder picking/tree reading.
+- [x] Keep the center pane empty.
 - [x] Run checks and build.
+- [x] Manually test with several local folders, including folders with `.git`, `node_modules`, hidden folders, and build output directories.
 
 ## Verification
 
@@ -142,14 +105,18 @@ Run:
 ```bash
 bun run check
 bun run build
+bun run tauri dev
 ```
 
 Manual checks:
 
-- App opens with project/worktree navigation as the primary flow.
-- Left sidebar has an add-project control.
-- Adding a project updates the sidebar and selects the new project.
-- Creating a branch/worktree updates the selected project and selects the new entry.
-- Middle pane shows an empty state instead of mock terminal/chat panes.
-- Right sidebar shows a folder tree for the selected project/worktree.
-- No terminal behavior, PTY behavior, backend commands, or persistence are introduced.
+- Clicking `+` in the left pane opens the native folder picker/Finder.
+- Canceling the picker does not add a project or show an error.
+- Selecting a folder adds a new folder tab in the left pane.
+- The new folder tab is selected automatically.
+- The right panel shows the selected folder's immediate children from disk.
+- Folders such as `.git`, `node_modules`, hidden folders, and build output directories are shown when present.
+- Expanding a folder loads its children lazily.
+- Large folders do not freeze the UI because the app avoids recursive upfront tree reads.
+- The center pane remains empty.
+- No clone, Git branch creation, persistence, or terminal behavior is added in this phase.
