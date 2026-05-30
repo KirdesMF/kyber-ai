@@ -1,163 +1,109 @@
-# Kyber Phase 2 PTY Runner Plan
+# Kyber Phase 2 Terminal Behavior Plan
 
 ## Context
 
-Phase 1 completed the Svelte/Tauri product layout prototype: project/worktree sidebar, agent pane workspace, mock pane controls, top bar, and Git diff/review panel. The app still uses mock data only.
+Phase 1 completed the Kyber layout prototype: sidebar, pane workspace, top bar, pane controls, and right review context. Phase 2 should not expand product scope into broader project, script, review, persistence, or agent-harness behavior.
 
-Phase 2 should prove the smallest backend boundary for running local commands in panes. Kyber should remain a conductor for existing tools, not a new agent harness. The goal is a thin Tauri/Rust PTY runner that can spawn a local command, stream output into the existing pane UI, accept keyboard input, and stop the process.
+Phase 2 is only about making terminal panes feel correct as an interaction model. The goal is to define and implement terminal-specific behavior in the existing mock UI before adding real process execution.
 
-Keep this phase narrow. No persistence, no real agent session restore, no SQLite, no CLI/API, and no complex terminal emulator yet.
+## Goal
 
-## Product goal
+Improve terminal-pane behavior using local frontend state only.
 
-Turn one or more mock panes into live local process panes while preserving the Phase 1 layout.
-
-Target behavior:
-
-```txt
-Sidebar command/script button ──► Tauri pty_spawn
-                              └─► new pane appears in center
-PTY stdout/stderr events ───────► pane terminal log updates
-Pane input box / send button ───► Tauri pty_write
-Close/stop button ──────────────► Tauri pty_kill
-Process exit event ─────────────► pane status becomes exited
-```
+A terminal pane should feel like a controllable terminal surface even though it still uses mock output. This phase should answer how terminal panes are selected, focused, typed into, scrolled, cleared, split, closed, and visually distinguished from chat panes.
 
 ## Scope
 
-Implement a minimal local PTY runner:
+Terminal behavior only:
 
-- Rust/Tauri session manager stored in app state.
-- Spawn command with cwd and args.
-- Stream output to the frontend via Tauri events.
-- Write text input to a running session.
-- Kill/stop a running session.
-- Track session id, command, cwd, started time, and status.
-- Wire the existing Scripts/commands section to launch a live pane for at least `bun run check` or `bun run dev`.
-- Add a small input row to terminal-mode panes for sending text to the process.
-- Keep mock panes as fallback/demo data.
+- Terminal focus and active-pane behavior.
+- Keyboard input area for terminal-mode panes.
+- Mock command submission that appends typed lines to the terminal log.
+- Basic command history navigation for submitted mock commands.
+- Auto-scroll behavior when new terminal lines are appended.
+- Clear terminal action.
+- Terminal/chat mode toggle remains, but Phase 2 work is focused on the terminal side.
+- Split and close behavior should continue to work with terminal panes.
+- Empty-pane state should remain safe.
+- Terminal log should be capped to avoid unbounded frontend state growth.
 
 ## Non-goals
 
-- No persistence across restart.
-- No process restore/resume after app restart.
-- No SQLite/JSON storage.
-- No CLI/API yet.
-- No real harness-specific integrations beyond spawning local commands.
-- No full xterm.js terminal emulator in this phase.
-- No multi-window session sharing.
-- No remote command execution.
+- No PTY implementation.
+- No Tauri backend changes.
+- No `portable-pty` dependency.
+- No real process spawning.
+- No `codex`, `pi`, or `claude-code` execution.
+- No persistence.
+- No CLI/API.
+- No script/command launcher work beyond mock terminal input.
+- No xterm.js or full terminal emulator dependency.
+- No Git/review panel changes.
+- No sidebar IA changes unless needed to keep terminal state coherent.
 
-## Architecture
+## Approach
 
-### Backend
+Keep all behavior in Svelte local state and extend the existing Phase 1 components.
 
-Use Rust in `src-tauri` as the process boundary.
+Recommended behavior:
 
-Recommended dependency:
+- A terminal pane has an input row at the bottom when `viewMode === "terminal"`.
+- Typing and pressing Enter appends a prompt line like `$ <input>` and a deterministic mock response.
+- Up/Down arrows cycle through that pane’s command history.
+- `Ctrl+L` or a clear button clears the visible terminal log for that pane.
+- Appending terminal output scrolls the terminal viewport to the bottom unless the user has intentionally scrolled up.
+- Clicking anywhere in a pane selects it; clicking the terminal input also focuses it.
+- Split panes inherit terminal mode, terminal contents, and cwd, but get their own input/history state.
+- Closing the active pane keeps the existing safe fallback behavior.
+- Terminal logs are capped, for example to the latest 300 lines.
 
-- `portable-pty` for cross-platform PTY support.
-
-Tauri state:
-
-```rust
-struct PtyState {
-    sessions: Mutex<HashMap<String, PtySession>>,
-}
-```
-
-Commands:
-
-- `pty_spawn(request: SpawnRequest) -> Result<SpawnResponse, String>`
-- `pty_write(session_id: String, input: String) -> Result<(), String>`
-- `pty_kill(session_id: String) -> Result<(), String>`
-- `pty_list() -> Result<Vec<PtySessionInfo>, String>`
-
-Events emitted to frontend:
-
-- `pty://output` with `{ sessionId, chunk }`
-- `pty://exit` with `{ sessionId, code }`
-
-Keep command requests explicit:
-
-```ts
-type SpawnRequest = {
-  program: string;
-  args: string[];
-  cwd: string;
-  title: string;
-  worktreeId: string;
-};
-```
-
-Avoid shell string parsing for Phase 2. Store scripts as program + args so `bun run check` becomes `{ program: "bun", args: ["run", "check"] }`.
-
-### Frontend
-
-Add a thin runtime state layer in `AgenticLayout.svelte` first. Extract only if it gets noisy.
-
-Needed frontend behavior:
-
-- Register Tauri event listeners for PTY output/exit.
-- Launch a live pane from a script command.
-- Append output chunks to the pane terminal array.
-- Set pane status to `running` on spawn and `exited` on exit.
-- Send terminal input with `pty_write`.
-- Stop live panes with `pty_kill`, then reuse existing close behavior.
-
-Types to extend:
-
-- `ScriptCommand` gets `program`, `args`, and `cwd`.
-- `AgentPane` gets optional `runtimeSessionId` and `isLive`.
-- Add shared frontend event payload types for PTY output/exit.
-
-## Files likely to modify
-
-### Rust/Tauri
-
-- `src-tauri/Cargo.toml`
-  - Add PTY dependency.
-- `src-tauri/src/lib.rs`
-  - Remove starter `greet` command if unused.
-  - Add PTY state, commands, event emitters, and invoke handler registration.
-
-### Svelte/TypeScript
+## Files to modify
 
 - `src/agentic/types.ts`
-  - Add spawn request/event payload/runtime fields.
+  - Add terminal behavior fields to `AgentPane`, such as optional `commandHistory`, `historyIndex`, or separate terminal state types if preferred.
 - `src/agentic/mock-data.ts`
-  - Convert script command mock data from shell strings to explicit program/args while preserving display command.
+  - Seed terminal panes with any additional mock terminal metadata required by the UI.
 - `src/agentic/AgenticLayout.svelte`
-  - Own live pane state, Tauri invokes, event listeners, launch/stop/write handlers.
-- `src/agentic/Sidebar.svelte`
-  - Add launch callback to script buttons.
+  - Own terminal command submission, clear, history, and capped log updates.
+  - Ensure split panes receive independent terminal behavior state.
 - `src/agentic/PaneWorkspace.svelte`
-  - Pass write/stop callbacks to pane cards.
+  - Pass terminal behavior callbacks to pane cards.
 - `src/agentic/AgentPaneCard.svelte`
-  - Add terminal input row for live panes and stop button behavior.
+  - Render terminal input row.
+  - Handle Enter, Up/Down history, Ctrl+L clear, and auto-scroll.
+  - Keep chat rendering unchanged except for preserving the existing toggle.
 
-Optional only if needed:
+Likely no changes needed:
 
-- `src/lib/tauri/pty.ts`
-  - Small wrappers around `invoke` and `listen` if `AgenticLayout.svelte` gets too large.
+- `src-tauri/**`
+- `src/routes/+page.svelte`
+- `src/app.css`
+- `vite.config.js`
+
+## Reuse
+
+Reuse existing Phase 1 code:
+
+- `src/agentic/AgenticLayout.svelte` for top-level pane state and split/close handlers.
+- `src/agentic/AgentPaneCard.svelte` for terminal/chat rendering and pane controls.
+- `src/agentic/PaneWorkspace.svelte` for active pane controls.
+- `src/agentic/mock-data.ts` for seed terminal logs.
+- `src/agentic/types.ts` for `AgentPane` and `ViewMode`.
+- `src/lib/cn.ts` and `src/agentic/styles.ts` for styling helpers.
 
 ## Steps
 
-- [ ] Add PTY command/request/event types to frontend shared types.
-- [ ] Convert script mock data to explicit `program`, `args`, `cwd`, plus display command.
-- [ ] Add Rust PTY state and `pty_spawn` command.
-- [ ] Emit `pty://output` events from spawned PTY reader threads.
-- [ ] Add `pty_write`, `pty_kill`, and `pty_list` Tauri commands.
-- [ ] Register PTY commands in the Tauri invoke handler.
-- [ ] Add frontend Tauri invoke/listen wrappers or local functions.
-- [ ] Wire script buttons to spawn live panes.
-- [ ] Append PTY output events into the matching pane terminal log.
-- [ ] Mark panes exited on `pty://exit`.
-- [ ] Add terminal input row for live panes and send input via `pty_write`.
-- [ ] Make close/stop kill live sessions before removing panes.
-- [ ] Keep mock panes usable when no live process has been launched.
-- [ ] Run static checks and build.
-- [ ] Manually test launching `bun run check`, seeing output, sending input to a shell-like command if added, and stopping/closing panes.
+- [ ] Add terminal behavior state shape to the pane model.
+- [ ] Add a terminal input row to terminal-mode panes.
+- [ ] Submit typed commands on Enter and append prompt/output lines to the pane terminal log.
+- [ ] Add per-pane command history and Up/Down keyboard navigation.
+- [ ] Add clear terminal behavior via button and `Ctrl+L`.
+- [ ] Add auto-scroll-to-bottom for new terminal output.
+- [ ] Cap terminal logs to a fixed maximum line count.
+- [ ] Ensure split panes get independent input/history state.
+- [ ] Ensure close-pane fallback and empty state still work.
+- [ ] Preserve existing chat/terminal toggle behavior.
+- [ ] Run checks and build.
 
 ## Verification
 
@@ -166,22 +112,17 @@ Run:
 ```bash
 bun run check
 bun run build
-bun run tauri dev
 ```
 
 Manual checks:
 
-- App still opens to the Phase 1 layout.
-- Clicking a script command creates a new live pane.
-- Live pane receives command output.
-- Process exit changes pane status to `exited`.
-- Stop/close does not leave a running child process.
-- Mock panes still toggle terminal/chat and split/close.
-- No persistence is implied by the UI.
-
-## Risks / decisions
-
-- PTY lifetimes and thread cleanup need care. Keep the session manager simple and kill child processes on explicit stop/close.
-- Shell parsing is intentionally avoided in Phase 2. Commands should use explicit program/args.
-- A real terminal emulator may be needed later, but Phase 2 should only stream text lines/chunks into the existing terminal-style view.
-- Long-running commands like `bun run dev` can produce large logs. Cap stored terminal lines in the frontend if output grows too large.
+- Terminal panes show an input row.
+- Pressing Enter appends the command and mock response to that pane only.
+- Up/Down cycles through command history for that pane.
+- `Ctrl+L` clears the current terminal.
+- Clear button clears the current terminal.
+- New terminal output scrolls to the bottom.
+- Split panes preserve terminal content but maintain independent input/history after splitting.
+- Closing panes still chooses a safe next active pane.
+- Chat panes still render chat content and can toggle back to terminal.
+- No backend/Tauri behavior is added in this phase.
