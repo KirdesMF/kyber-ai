@@ -1,6 +1,7 @@
 <script lang="ts">
   import { cn } from "$lib/cn";
-  import { ChevronRight, FolderPlus, LoaderCircle, PanelLeft } from "@lucide/svelte";
+  import { confirm } from "@tauri-apps/plugin-dialog";
+  import { ChevronRight, FolderPlus, LoaderCircle, PanelLeft, X } from "@lucide/svelte";
   import type { Project, Worktree } from "./types";
 
   let {
@@ -11,7 +12,8 @@
     projectError,
     onSelectProject,
     onSelectWorktree,
-    onAddProject
+    onAddProject,
+    onRemoveProject
   }: {
     projects: Project[];
     activeProjectId: string;
@@ -21,6 +23,7 @@
     onSelectProject: (id: string) => void;
     onSelectWorktree: (id: string) => void;
     onAddProject: () => void;
+    onRemoveProject: (id: string) => void;
   } = $props();
 
   let expandedProjectIds = $state<string[]>(["kyber-ai"]);
@@ -42,6 +45,19 @@
   function selectWorktree(worktree: Worktree) {
     onSelectWorktree(worktree.id);
   }
+
+  async function confirmRemoveProject(project: Project) {
+    const shouldRemove = await confirm(`Remove ${project.name} from Kyber?`, {
+      title: "Remove folder",
+      kind: "warning",
+      okLabel: "Remove",
+      cancelLabel: "Cancel"
+    });
+
+    if (shouldRemove) {
+      onRemoveProject(project.id);
+    }
+  }
 </script>
 
 <aside class={cn("flex shrink-0 flex-col border-r border-border bg-background transition-all duration-200", isCollapsed ? "w-12" : "w-80")}>
@@ -52,7 +68,7 @@
           <div>
             <div
               class={cn(
-                "flex w-full items-center gap-1 px-1.5 py-1 text-left transition hover:bg-accent",
+                "group flex w-full items-center gap-1 px-1.5 py-1 text-left transition hover:bg-accent",
                 project.id === activeProjectId && "bg-card"
               )}
             >
@@ -71,7 +87,14 @@
               >
                 {project.name}
               </button>
-              <span class="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{project.worktrees.length}</span>
+              <button
+                type="button"
+                class="grid h-5 w-5 shrink-0 place-items-center rounded text-muted-foreground opacity-0 hover:bg-accent hover:text-destructive group-hover:opacity-100"
+                aria-label="Remove project"
+                onclick={() => confirmRemoveProject(project)}
+              >
+                <X class="h-3 w-3" />
+              </button>
             </div>
 
             {#if projectIsExpanded(project.id)}

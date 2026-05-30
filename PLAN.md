@@ -1,102 +1,95 @@
-# Kyber Phase 3 Real Folder Projects Plan
+# Kyber Phase 4 Persist Projects Plan
 
 ## Context
 
-Phase 2 simplified Kyber into a project/folder-first shell: folder tabs in the left pane, an empty center pane, and a right panel that displays a folder tree. The current “add project” flow is still fake: it uses text inputs and creates a mocked tree.
+Phase 3 added real local folder projects: the left `FolderPlus` button opens the native folder picker, selected folders become project tabs, and the right panel lazily loads folder contents. The center pane remains empty.
 
-The next phase should make projects real local folders. Clicking the `+` button in the left pane should open the native folder picker/Finder. After the user selects a folder, Kyber should add it as a project tab and the right panel should show that folder’s real directory tree.
+Projects are still session-only. If the app restarts, selected folders and the active selection are lost. Phase 4 should persist local folder projects and restore them on app launch.
 
 ## Approach
 
-Use Tauri for native OS integration and filesystem reads while keeping the Svelte UI state-driven.
+Use Tauri Store for lightweight local persistence. This is enough for project metadata and active selection; SQLite is too early.
 
-Recommended implementation:
+Persist only stable metadata:
 
-- Add Tauri dialog support so the left-pane `+` button opens a native directory picker.
-- Add a small Tauri command to read one selected directory level at a time and return its immediate files/folders.
-- Keep selected folders in Svelte local state for now; no persistence yet.
-- Derive project name from the selected folder basename.
-- Treat the selected folder as the default `main` worktree for this phase.
-- Replace the bottom add-project text form with direct folder picking.
-- Update the right panel using lazy-loaded real directory entries returned by the backend.
-- Keep the middle pane empty.
+- project `id`
+- project `name`
+- project `rootPath`
+- worktree `id`
+- worktree `name`
+- worktree `path`
+- worktree `branch`
+- worktree `status`
+- active project id
+- active worktree id
 
-Use a backend command for reading the directory tree instead of exposing broad frontend filesystem permissions. This keeps filesystem access narrow and easy to control.
+Do not persist deeply loaded folder trees. On app launch, restore project metadata and reload each root worktree's immediate children with the existing `read_folder_tree` Tauri command. Nested folders remain lazy-loaded on expand.
 
-For this phase, plain Rust filesystem APIs are enough. Use `std::fs::read_dir` for a single directory level; no extra directory-walking crate is required. This is more responsive than recursively walking the project during add because folders start closed and their children are loaded only when expanded.
+Add minimal management actions:
 
-Tree-reading constraints:
+- Remove a project from the left pane.
+- Refresh the selected folder tree from disk.
 
-- Read only the requested directory's immediate children.
-- Show all folders, including `.git`, `node_modules`, build outputs, and hidden folders.
-- Sort folders before files, then alphabetically.
-- Lazy-load a folder's children when the user expands that folder.
-- Cache loaded children in frontend state after first expansion.
-- Return errors as user-visible messages instead of crashing the UI.
+Keep scope narrow:
+
+- No Git detection.
+- No clone.
+- No terminal/PTY behavior.
+- No agent panes.
+- No database.
 
 ## Files to modify
 
 - `package.json`
-  - Add Tauri dialog JS package if needed: `@tauri-apps/plugin-dialog`.
+  - Add `@tauri-apps/plugin-store`.
 - `src-tauri/Cargo.toml`
-  - Add `tauri-plugin-dialog` if using the Tauri dialog plugin.
+  - Add `tauri-plugin-store`.
 - `src-tauri/src/lib.rs`
-  - Register dialog plugin if needed.
-  - Add `read_folder_tree(path: String) -> Result<Vec<FolderNode>, String>` for immediate children only.
-  - Remove or ignore the starter `greet` command if it is no longer useful.
+  - Register the Tauri store plugin.
 - `src-tauri/capabilities/default.json`
-  - Add required dialog permission if the dialog plugin needs it.
+  - Add `store:default` permission.
 - `src/agentic/types.ts`
-  - Ensure `FolderNode` matches the Rust response shape.
-  - Add small frontend error/loading state types if useful.
+  - Add persistence shape types if useful, for example `PersistedProject` and `PersistedWorkspaceState`.
 - `src/agentic/AgenticLayout.svelte`
-  - Replace mocked add-project handler with native folder selection and root child loading.
-  - Add loading/error state for folder import.
-  - Create a project/worktree from the selected folder and returned tree.
+  - Load stored projects on mount.
+  - Rehydrate root folder trees with `read_folder_tree`.
+  - Save projects and active selection after add/remove/select.
+  - Add refresh selected worktree behavior.
 - `src/agentic/Sidebar.svelte`
-  - Make the bottom `+` button call the folder picker directly.
-  - Remove the leftover text-entry add-project form.
-  - Optionally show loading state while selecting/reading a folder.
+  - Add remove project action.
+  - Keep add folder behavior as-is.
 - `src/agentic/InspectorPanel.svelte`
-  - Continue rendering `activeWorktree.tree`, now populated from the real filesystem.
-  - Add folder expand/collapse with lazy child loading.
-  - Add an empty/error state if the tree cannot be loaded.
-- `src/agentic/mock-data.ts`
-  - Keep only seed/demo data if still useful, or start with no projects if the desired app start is empty.
+  - Add refresh action for the selected root tree if needed.
 
 Likely no changes needed:
 
+- `src/agentic/PaneWorkspace.svelte`
 - `src/routes/+page.svelte`
 - `src/app.css`
-- `vite.config.js`
-- `src/agentic/PaneWorkspace.svelte` except for small copy updates if needed.
 
 ## Reuse
 
-Reuse existing Phase 2 structure:
-
-- `Sidebar.svelte` left-pane folder tabs and `+` button.
-- `AgenticLayout.svelte` as the owner of project/worktree state.
-- `InspectorPanel.svelte` folder tree rendering.
-- `FolderNode`, `Project`, and `Worktree` models from `types.ts`.
-- Existing Tailwind styling and `cn` helper.
+- Existing `read_folder_tree` command for root tree reload and refresh.
+- Existing lazy child loading in `InspectorPanel.svelte`.
+- Existing local project/worktree model.
+- Existing left-pane folder tabs and right-pane folder tree.
 
 ## Steps
 
-- [x] Add and configure the Tauri dialog plugin/dependency if needed.
-- [x] Add a Rust `FolderNode` response type matching the frontend tree model.
-- [x] Implement `read_folder_tree` as a single-directory-level Rust helper.
-- [x] Sort folders before files and alphabetically while preserving all folder names.
-- [x] Register the `read_folder_tree` Tauri command.
-- [x] Add required Tauri permissions/capabilities.
-- [x] Replace the sidebar add-project form with a direct native folder picker action.
-- [x] After folder selection, call `read_folder_tree` for the selected root path.
-- [x] Create and select a project from the folder basename/path and returned tree.
-- [x] Ensure the right panel renders the real selected folder tree.
-- [x] Add loading and error UI for folder picking/tree reading.
-- [x] Keep the center pane empty.
+- [x] Add Tauri Store JS and Rust dependencies.
+- [x] Register the Tauri Store plugin.
+- [x] Add `store:default` to app capabilities.
+- [x] Define persisted project/workspace state types.
+- [x] Load persisted workspace state on app mount.
+- [x] Rehydrate each restored root folder tree with `read_folder_tree`.
+- [x] Persist project list after adding a folder project.
+- [x] Persist active project/worktree selection after selection changes.
+- [x] Add remove project action in the left pane.
+- [x] Persist project list after removal and choose a safe next active project.
+- [x] Add refresh selected folder tree action.
+- [x] Ensure nested folder lazy loading still works after restore.
 - [x] Run checks and build.
-- [x] Manually test with several local folders, including folders with `.git`, `node_modules`, hidden folders, and build output directories.
+- [x] Manually verify projects survive app restart.
 
 ## Verification
 
@@ -110,13 +103,12 @@ bun run tauri dev
 
 Manual checks:
 
-- Clicking `+` in the left pane opens the native folder picker/Finder.
-- Canceling the picker does not add a project or show an error.
-- Selecting a folder adds a new folder tab in the left pane.
-- The new folder tab is selected automatically.
-- The right panel shows the selected folder's immediate children from disk.
-- Folders such as `.git`, `node_modules`, hidden folders, and build output directories are shown when present.
-- Expanding a folder loads its children lazily.
-- Large folders do not freeze the UI because the app avoids recursive upfront tree reads.
-- The center pane remains empty.
-- No clone, Git branch creation, persistence, or terminal behavior is added in this phase.
+- Add a local folder project.
+- Restart the app.
+- The project tab appears again.
+- The previously selected project/worktree is restored when possible.
+- The right panel shows the restored root folder's immediate children.
+- Expanding nested folders still lazy-loads children.
+- Removing a project deletes it from the stored project list.
+- Refresh reloads the selected root folder tree from disk.
+- No Git, clone, terminal, PTY, or agent behavior is added.

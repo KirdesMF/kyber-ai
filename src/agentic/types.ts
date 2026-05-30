@@ -70,3 +70,15 @@ export type NewWorktreeInput = {
   branch: string;
   path: string;
 };
+
+export type PersistedWorktree = Omit<Worktree, "tree">;
+
+export type PersistedProject = Omit<Project, "worktrees"> & {
+  worktrees: PersistedWorktree[];
+};
+
+export type PersistedWorkspaceState = {
+  projects: PersistedProject[];
+  activeProjectId: string;
+  activeWorktreeId: string;
+};

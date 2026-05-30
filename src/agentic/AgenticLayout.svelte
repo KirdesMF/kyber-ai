@@ -1,22 +1,33 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
+  import { Store } from "@tauri-apps/plugin-store";
+  import { onMount } from "svelte";
   import InspectorPanel from "./InspectorPanel.svelte";
   import PaneWorkspace from "./PaneWorkspace.svelte";
   import Sidebar from "./Sidebar.svelte";
   import { projects as seedProjects } from "./mock-data";
-  import type { FolderNode, Project, Worktree } from "./types";
+  import type { FolderNode, PersistedProject, PersistedWorkspaceState, Project, Worktree } from "./types";
+
+  const STORE_PATH = "workspace.json";
+  const STORE_KEY = "workspace";
 
   let projects = $state<Project[]>(seedProjects);
   let activeProjectId = $state(seedProjects[0]?.id ?? "");
   let activeWorktreeId = $state(seedProjects[0]?.worktrees[0]?.id ?? "");
   let isAddingProject = $state(false);
+  let isRefreshingTree = $state(false);
   let projectError = $state("");
+  let store = $state<Store>();
 
   let activeProject = $derived(projects.find((project) => project.id === activeProjectId));
   let activeWorktree = $derived(
     activeProject?.worktrees.find((worktree) => worktree.id === activeWorktreeId) ?? activeProject?.worktrees[0]
   );
+
+  onMount(() => {
+    void restoreWorkspace();
+  });
 
   function slug(value: string) {
     return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "item";
@@ -26,6 +37,63 @@
     return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
   }
 
+  function toPersistedProject(project: Project): PersistedProject {
+    return {
+      id: project.id,
+      name: project.name,
+      rootPath: project.rootPath,
+      worktrees: project.worktrees.map(({ tree: _tree, ...worktree }) => worktree)
+    };
+  }
+
+  async function readTree(path: string) {
+    return await invoke<FolderNode[]>("read_folder_tree", { path });
+  }
+
+  async function restoreWorkspace() {
+    try {
+      store = await Store.load(STORE_PATH);
+      const persisted = await store.get<PersistedWorkspaceState>(STORE_KEY);
+
+      if (!persisted?.projects.length) return;
+
+      const restoredProjects = await Promise.all(
+        persisted.projects.map(async (project) => ({
+          ...project,
+          worktrees: await Promise.all(
+            project.worktrees.map(async (worktree) => ({
+              ...worktree,
+              tree: await readTree(worktree.path).catch(() => [])
+            }))
+          )
+        }))
+      );
+
+      projects = restoredProjects;
+      activeProjectId = restoredProjects.some((project) => project.id === persisted.activeProjectId)
+        ? persisted.activeProjectId
+        : restoredProjects[0]?.id ?? "";
+      activeWorktreeId = restoredProjects
+        .flatMap((project) => project.worktrees)
+        .some((worktree) => worktree.id === persisted.activeWorktreeId)
+        ? persisted.activeWorktreeId
+        : restoredProjects[0]?.worktrees[0]?.id ?? "";
+    } catch (error) {
+      projectError = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  async function persistWorkspace(nextProjects = projects, nextProjectId = activeProjectId, nextWorktreeId = activeWorktreeId) {
+    const activeStore = store ?? await Store.load(STORE_PATH);
+    store = activeStore;
+    await activeStore.set(STORE_KEY, {
+      projects: nextProjects.map(toPersistedProject),
+      activeProjectId: nextProjectId,
+      activeWorktreeId: nextWorktreeId
+    } satisfies PersistedWorkspaceState);
+    await activeStore.save();
+  }
+
   function selectProject(id: string) {
     const nextProject = projects.find((project) => project.id === id);
 
@@ -33,6 +101,7 @@
 
     activeProjectId = id;
     activeWorktreeId = nextProject.worktrees[0]?.id ?? "";
+    void persistWorkspace(projects, activeProjectId, activeWorktreeId);
   }
 
   function selectWorktree(id: string) {
@@ -43,6 +112,7 @@
     }
 
     activeWorktreeId = id;
+    void persistWorkspace(projects, activeProjectId, activeWorktreeId);
   }
 
   function updateFolderChildren(nodes: FolderNode[], folderId: string, children: FolderNode[]): FolderNode[] {
@@ -60,7 +130,7 @@
   }
 
   async function loadFolderChildren(worktreeId: string, folderPath: string) {
-    const children = await invoke<FolderNode[]>("read_folder_tree", { path: folderPath });
+    const children = await readTree(folderPath);
 
     projects = projects.map((project) => ({
       ...project,
@@ -81,7 +151,7 @@
 
       if (!selected || Array.isArray(selected)) return;
 
-      const tree = await invoke<FolderNode[]>("read_folder_tree", { path: selected });
+      const tree = await readTree(selected);
       const name = basename(selected);
       const id = `${slug(name)}-${Date.now()}`;
       const mainWorktree: Worktree = {
@@ -98,14 +168,50 @@
         rootPath: selected,
         worktrees: [mainWorktree]
       };
+      const nextProjects = [...projects, project];
 
-      projects = [...projects, project];
+      projects = nextProjects;
       activeProjectId = project.id;
       activeWorktreeId = mainWorktree.id;
+      await persistWorkspace(nextProjects, project.id, mainWorktree.id);
     } catch (error) {
       projectError = error instanceof Error ? error.message : String(error);
     } finally {
       isAddingProject = false;
+    }
+  }
+
+  async function removeProject(id: string) {
+    const nextProjects = projects.filter((project) => project.id !== id);
+    const nextProject = activeProjectId === id ? nextProjects[0] : projects.find((project) => project.id === activeProjectId);
+    const nextProjectId = nextProject?.id ?? "";
+    const nextWorktreeId = nextProject?.worktrees[0]?.id ?? "";
+
+    projects = nextProjects;
+    activeProjectId = nextProjectId;
+    activeWorktreeId = nextWorktreeId;
+    await persistWorkspace(nextProjects, nextProjectId, nextWorktreeId);
+  }
+
+  async function refreshActiveWorktree() {
+    if (!activeWorktree) return;
+
+    isRefreshingTree = true;
+    projectError = "";
+
+    try {
+      const tree = await readTree(activeWorktree.path);
+
+      projects = projects.map((project) => ({
+        ...project,
+        worktrees: project.worktrees.map((worktree) =>
+          worktree.id === activeWorktree.id ? { ...worktree, tree } : worktree
+        )
+      }));
+    } catch (error) {
+      projectError = error instanceof Error ? error.message : String(error);
+    } finally {
+      isRefreshingTree = false;
     }
   }
 
@@ -121,13 +227,20 @@
     onSelectProject={selectProject}
     onSelectWorktree={selectWorktree}
     onAddProject={addProjectFromFolder}
+    onRemoveProject={removeProject}
   />
 
   <section class="flex min-w-0 flex-1 flex-col">
     <div class="flex min-h-0 flex-1">
       <PaneWorkspace {activeProject} {activeWorktree} />
 
-      <InspectorPanel {activeProject} {activeWorktree} onLoadFolder={loadFolderChildren} />
+      <InspectorPanel
+        {activeProject}
+        {activeWorktree}
+        {isRefreshingTree}
+        onLoadFolder={loadFolderChildren}
+        onRefreshTree={refreshActiveWorktree}
+      />
     </div>
   </section>
 </main>

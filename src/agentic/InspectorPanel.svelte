@@ -1,16 +1,20 @@
 <script lang="ts">
   import { cn } from "$lib/cn";
-  import { ChevronRight, Circle, Folder, LoaderCircle } from "@lucide/svelte";
+  import { ChevronRight, Circle, Folder, LoaderCircle, RefreshCw } from "@lucide/svelte";
   import type { FolderNode, Project, Worktree } from "./types";
 
   let {
     activeProject,
     activeWorktree,
-    onLoadFolder
+    isRefreshingTree,
+    onLoadFolder,
+    onRefreshTree
   }: {
     activeProject?: Project;
     activeWorktree?: Worktree;
+    isRefreshingTree: boolean;
     onLoadFolder: (worktreeId: string, folderPath: string) => Promise<void>;
+    onRefreshTree: () => Promise<void>;
   } = $props();
 
   let expandedFolderIds = $state<string[]>([]);
@@ -96,7 +100,16 @@
         <div class="rounded-2xl border border-border bg-background p-2">
           <div class="flex items-center gap-2 rounded-lg px-2 py-1.5 font-mono text-sm text-foreground">
             <Folder class="h-3.5 w-3.5 shrink-0" />
-            <span class="truncate">{activeWorktree.name}</span>
+            <span class="min-w-0 flex-1 truncate">{activeWorktree.name}</span>
+            <button
+              type="button"
+              class="grid h-6 w-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-wait disabled:opacity-60"
+              aria-label="Refresh folder tree"
+              disabled={isRefreshingTree}
+              onclick={onRefreshTree}
+            >
+              <RefreshCw class={cn("h-3.5 w-3.5", isRefreshingTree && "animate-spin")} />
+            </button>
           </div>
           {@render tree(activeWorktree.tree, 1)}
         </div>
