@@ -1,148 +1,187 @@
-# Kyber Phase 1 Layout Plan
+# Kyber Phase 2 PTY Runner Plan
 
 ## Context
 
-Kyber is intended to be a lightweight local-first conductor for existing coding agent harnesses such as `codex`, `pi`, and `claude-code`. The app should not become a new agent harness. Instead, it should feel closer to `tmux` for coding agents: persistent panes, terminal/chat views, session metadata, goals/tasks, and later CLI/API control so agents can spawn or control other panes.
+Phase 1 completed the Svelte/Tauri product layout prototype: project/worktree sidebar, agent pane workspace, mock pane controls, top bar, and Git diff/review panel. The app still uses mock data only.
 
-For Phase 1, the goal is only to finish the product layout and interaction prototype in Svelte/Tauri. No PTY runner, no persistence, no real harness execution, and no backend changes yet.
+Phase 2 should prove the smallest backend boundary for running local commands in panes. Kyber should remain a conductor for existing tools, not a new agent harness. The goal is a thin Tauri/Rust PTY runner that can spawn a local command, stream output into the existing pane UI, accept keyboard input, and stop the process.
 
-Current repo findings:
+Keep this phase narrow. No persistence, no real agent session restore, no SQLite, no CLI/API, and no complex terminal emulator yet.
 
-- App stack is SvelteKit + Tauri 2.
-- Tailwind is already configured via `@tailwindcss/vite` in `vite.config.js`.
-- Global CSS imports Tailwind from `src/app.css`, including theme tokens for background, card, border, status colors, etc.
-- The starter page has already been replaced: `src/routes/+page.svelte` imports and renders `src/agentic/AgenticLayout.svelte`.
-- The layout is already componentized under `src/agentic/` with mock data, types, style helpers, sidebar, pane workspace, pane cards, and inspector.
-- Already implemented: full-height shell, left sidebar, pane grid, active pane selection, terminal/chat rendering per pane from mock data, status/task styling helpers, and inspector metadata.
-- Product direction from review: prioritize finding the best layout before adding pane mechanics. Start with the common desktop pattern: left sidebar for projects/worktrees, running agents with statuses, and reusable scripts/commands such as `bun dev`; center for agent chat/terminal panes; right panel for Git diff/review context.
-- Tabs per project/worktree may be added later, but should not drive the first layout pass.
-- Files listing is still a UX question; recommended Phase 1 default is to keep a compact project/worktree/file context in the left sidebar and reserve the right panel for Git diff, because the right side should become review/change context rather than navigation.
-- Still missing/needs revision from the current implementation: project/worktree-oriented sidebar, scripts/commands section, right Git diff panel, top bar/command search, user-controlled terminal/chat toggle, mock split/close actions, and empty/closed pane resilience.
+## Product goal
 
-## Approach
+Turn one or more mock panes into live local process panes while preserving the Phase 1 layout.
 
-Revise the existing prototype around a project/worktree-first layout. Keep the current componentized structure rather than collapsing back to a single route file.
-
-Target UI structure:
+Target behavior:
 
 ```txt
-┌──────────────────────────────────────────────────────────────┐
-│ Top bar: active project/worktree, quick command/search, state │
-├─────────────────┬──────────────────────────────┬─────────────┤
-│ Left sidebar    │ Center workspace             │ Right panel │
-│                 │                              │             │
-│ Projects        │ Agent chat/terminal panes    │ Git diff    │
-│ Worktrees       │ Active pane controls         │ Changed     │
-│ Running agents  │ Mock logs/messages           │ files/review │
-│ Scripts/commands│                              │ context     │
-│ Compact files?  │                              │             │
-└─────────────────┴──────────────────────────────┴─────────────┘
+Sidebar command/script button ──► Tauri pty_spawn
+                              └─► new pane appears in center
+PTY stdout/stderr events ───────► pane terminal log updates
+Pane input box / send button ───► Tauri pty_write
+Close/stop button ──────────────► Tauri pty_kill
+Process exit event ─────────────► pane status becomes exited
 ```
 
-Recommended layout choices for this phase:
+## Scope
 
-- Left sidebar owns navigation and launch context: projects/worktrees, running agents + statuses, and scripts/commands (`bun dev`, `bun check`, etc.).
-- Center owns live agent interaction: chat/terminal panes and pane actions.
-- Right panel owns change/review context: mock Git diff, changed files, and selected pane/session metadata if there is room.
-- File listing starts as a compact optional section in the left sidebar under the active project/worktree. Do not put the main file tree in the right panel yet; keep the right panel focused on Git diff.
-- Project tabs are a later enhancement. The first pass should make the sidebar model work; tabs can be added if switching projects from the sidebar feels too slow.
+Implement a minimal local PTY runner:
 
-Use Svelte local state for the remaining mock interactions:
+- Rust/Tauri session manager stored in app state.
+- Spawn command with cwd and args.
+- Stream output to the frontend via Tauri events.
+- Write text input to a running session.
+- Kill/stop a running session.
+- Track session id, command, cwd, started time, and status.
+- Wire the existing Scripts/commands section to launch a live pane for at least `bun run check` or `bun run dev`.
+- Add a small input row to terminal-mode panes for sending text to the process.
+- Keep mock panes as fallback/demo data.
 
-- Preserve already-working active pane selection.
-- Add mock project/worktree selection state.
-- Add a top bar with active project/worktree, command/search placeholder, and session state.
-- Add controls to toggle the selected pane between terminal and chat view by updating `panes` state.
-- Add mock split right / split down actions by cloning/adding another pane to the visible pane list with a unique id/title/session id.
-- Add mock close pane and choose a safe next active pane when the active pane is closed.
-- Preserve inspector/session metadata, but make Git diff the primary purpose of the right panel.
+## Non-goals
 
-Keep styling lightweight and functional with Tailwind utility classes and the existing theme tokens. Prioritize information architecture over polish.
+- No persistence across restart.
+- No process restore/resume after app restart.
+- No SQLite/JSON storage.
+- No CLI/API yet.
+- No real harness-specific integrations beyond spawning local commands.
+- No full xterm.js terminal emulator in this phase.
+- No multi-window session sharing.
+- No remote command execution.
 
-## Files to modify
+## Architecture
 
-- `src/agentic/AgenticLayout.svelte`
-  - Add project/worktree selection state, top bar, and remaining local state handlers for toggle, split, and close actions.
-- `src/agentic/Sidebar.svelte`
-  - Rework sidebar sections around projects/worktrees, running agents with statuses, scripts/commands, and optional compact files/context.
-- `src/agentic/PaneWorkspace.svelte`
-  - Keep the center focused on agent chat/terminal panes; pass action callbacks and/or render workspace-level controls above the pane grid.
-- `src/agentic/AgentPaneCard.svelte`
-  - Add per-pane controls for select, terminal/chat toggle, split, and close.
-- `src/agentic/InspectorPanel.svelte`
-  - Reframe the right panel toward mock Git diff and changed-file review context; keep selected pane/session metadata as secondary content if useful.
-- `src/agentic/mock-data.ts`
-  - Add/extend mock projects, worktrees, scripts/commands, changed files, and diff snippets; reuse existing pane/session/goal data.
+### Backend
+
+Use Rust in `src-tauri` as the process boundary.
+
+Recommended dependency:
+
+- `portable-pty` for cross-platform PTY support.
+
+Tauri state:
+
+```rust
+struct PtyState {
+    sessions: Mutex<HashMap<String, PtySession>>,
+}
+```
+
+Commands:
+
+- `pty_spawn(request: SpawnRequest) -> Result<SpawnResponse, String>`
+- `pty_write(session_id: String, input: String) -> Result<(), String>`
+- `pty_kill(session_id: String) -> Result<(), String>`
+- `pty_list() -> Result<Vec<PtySessionInfo>, String>`
+
+Events emitted to frontend:
+
+- `pty://output` with `{ sessionId, chunk }`
+- `pty://exit` with `{ sessionId, code }`
+
+Keep command requests explicit:
+
+```ts
+type SpawnRequest = {
+  program: string;
+  args: string[];
+  cwd: string;
+  title: string;
+  worktreeId: string;
+};
+```
+
+Avoid shell string parsing for Phase 2. Store scripts as program + args so `bun run check` becomes `{ program: "bun", args: ["run", "check"] }`.
+
+### Frontend
+
+Add a thin runtime state layer in `AgenticLayout.svelte` first. Extract only if it gets noisy.
+
+Needed frontend behavior:
+
+- Register Tauri event listeners for PTY output/exit.
+- Launch a live pane from a script command.
+- Append output chunks to the pane terminal array.
+- Set pane status to `running` on spawn and `exited` on exit.
+- Send terminal input with `pty_write`.
+- Stop live panes with `pty_kill`, then reuse existing close behavior.
+
+Types to extend:
+
+- `ScriptCommand` gets `program`, `args`, and `cwd`.
+- `AgentPane` gets optional `runtimeSessionId` and `isLive`.
+- Add shared frontend event payload types for PTY output/exit.
+
+## Files likely to modify
+
+### Rust/Tauri
+
+- `src-tauri/Cargo.toml`
+  - Add PTY dependency.
+- `src-tauri/src/lib.rs`
+  - Remove starter `greet` command if unused.
+  - Add PTY state, commands, event emitters, and invoke handler registration.
+
+### Svelte/TypeScript
+
 - `src/agentic/types.ts`
-  - Extend existing shared types with `Project`, `Worktree`, `ScriptCommand`, and Git diff/change types as needed.
+  - Add spawn request/event payload/runtime fields.
+- `src/agentic/mock-data.ts`
+  - Convert script command mock data from shell strings to explicit program/args while preserving display command.
+- `src/agentic/AgenticLayout.svelte`
+  - Own live pane state, Tauri invokes, event listeners, launch/stop/write handlers.
+- `src/agentic/Sidebar.svelte`
+  - Add launch callback to script buttons.
+- `src/agentic/PaneWorkspace.svelte`
+  - Pass write/stop callbacks to pane cards.
+- `src/agentic/AgentPaneCard.svelte`
+  - Add terminal input row for live panes and stop button behavior.
 
-Likely no changes needed:
+Optional only if needed:
 
-- `src/routes/+page.svelte` already renders `AgenticLayout`.
-- `src/app.css`, `vite.config.js`, and `src/routes/+layout.svelte` already provide the app shell/Tailwind setup.
-
-## Reuse
-
-Existing setup and code to reuse:
-
-- Tailwind configuration in `vite.config.js`.
-- Global Tailwind import and theme tokens in `src/app.css`.
-- SvelteKit route at `src/routes/+page.svelte`, which already renders `AgenticLayout`.
-- Existing Tauri/Svelte app shell from `src/routes/+layout.svelte`.
-- `src/agentic/AgenticLayout.svelte` for top-level Svelte `$state` / `$derived` pane state.
-- `src/agentic/mock-data.ts` for workspace, goal, task, and base pane mock data; extend it rather than inventing hard-coded component-local data.
-- `src/agentic/types.ts` for `Workspace`, `AgentPane`, `Goal`, `Task`, `ViewMode`, and statuses; extend it for project/worktree/scripts/diff models.
-- `src/agentic/styles.ts` for `statusClasses` and `taskClasses`.
-- `src/lib/cn.ts` for conditional Tailwind class composition.
-
-No backend/Tauri command reuse is needed in Phase 1.
+- `src/lib/tauri/pty.ts`
+  - Small wrappers around `invoke` and `listen` if `AgenticLayout.svelte` gets too large.
 
 ## Steps
 
-- [x] Replace the starter content in `src/routes/+page.svelte` with a full-height Kyber shell via `AgenticLayout`.
-- [x] Define mock data for one workspace, several agent panes, one goal, and a short task list in `src/agentic/mock-data.ts`.
-- [x] Add left sidebar showing workspace details, pane list, and goal summary.
-- [x] Add main pane area with mock agent panes.
-- [x] Show each pane with title, harness, status, cwd, and either terminal-style or chat-style mock output.
-- [x] Add local state for selecting the active pane.
-- [x] Add right inspector panel showing selected pane details, session metadata, resume capability, and related goal/tasks.
-- [x] Rework the left sidebar into the primary navigation/launch surface: projects, worktrees, running agents with statuses, scripts/commands, and a compact file/context area.
-- [x] Add mock project/worktree/script/diff data to `src/agentic/mock-data.ts` and matching types to `src/agentic/types.ts`.
-- [x] Reframe the right panel as Git diff/review context with changed files and mock diff hunks; keep pane/session metadata secondary.
-- [x] Add top bar with active project/worktree, command/search placeholder, and mock app/session state.
-- [x] Add terminal/chat toggle controls that update pane `viewMode` state.
-- [x] Add mock split-right and split-down controls that add visible mock panes.
-- [x] Add mock close controls with safe active-pane fallback and empty-state handling.
-- [x] Keep all styling in Tailwind classes and existing theme tokens; avoid adding custom CSS unless necessary.
+- [ ] Add PTY command/request/event types to frontend shared types.
+- [ ] Convert script mock data to explicit `program`, `args`, `cwd`, plus display command.
+- [ ] Add Rust PTY state and `pty_spawn` command.
+- [ ] Emit `pty://output` events from spawned PTY reader threads.
+- [ ] Add `pty_write`, `pty_kill`, and `pty_list` Tauri commands.
+- [ ] Register PTY commands in the Tauri invoke handler.
+- [ ] Add frontend Tauri invoke/listen wrappers or local functions.
+- [ ] Wire script buttons to spawn live panes.
+- [ ] Append PTY output events into the matching pane terminal log.
+- [ ] Mark panes exited on `pty://exit`.
+- [ ] Add terminal input row for live panes and send input via `pty_write`.
+- [ ] Make close/stop kill live sessions before removing panes.
+- [ ] Keep mock panes usable when no live process has been launched.
+- [ ] Run static checks and build.
+- [ ] Manually test launching `bun run check`, seeing output, sending input to a shell-like command if added, and stopping/closing panes.
 
 ## Verification
 
-Run static checks/build after implementation:
+Run:
 
 ```bash
 bun run check
 bun run build
+bun run tauri dev
 ```
 
-Manual verification:
+Manual checks:
 
-- App opens to the existing Kyber layout instead of the starter screen.
-- Layout fills the viewport.
-- Left sidebar shows projects/worktrees, running agents with statuses, scripts/commands, and compact file/context area.
-- Center pane area remains focused on agent chat/terminal panes.
-- Right panel shows Git diff/review context and changed files.
-- Top bar shows the active project/worktree and command/search placeholder.
-- Clicking panes updates the active pane and any secondary session metadata.
-- Terminal/chat toggle changes the selected pane view and preserves other pane data.
-- Mock split creates another visible pane with a unique id/session label.
-- Mock close removes or hides a pane, picks a sensible next active pane, and does not break the empty layout.
-- No backend or real process execution is required for this phase.
+- App still opens to the Phase 1 layout.
+- Clicking a script command creates a new live pane.
+- Live pane receives command output.
+- Process exit changes pane status to `exited`.
+- Stop/close does not leave a running child process.
+- Mock panes still toggle terminal/chat and split/close.
+- No persistence is implied by the UI.
 
-## Explicit non-goals for Phase 1
+## Risks / decisions
 
-- No PTY implementation.
-- No real `codex`, `pi`, or `claude-code` process spawning.
-- No persistence across restart.
-- No SQLite/JSON storage.
-- No CLI/API.
-- No custom agent framework or harness.
+- PTY lifetimes and thread cleanup need care. Keep the session manager simple and kill child processes on explicit stop/close.
+- Shell parsing is intentionally avoided in Phase 2. Commands should use explicit program/args.
+- A real terminal emulator may be needed later, but Phase 2 should only stream text lines/chunks into the existing terminal-style view.
+- Long-running commands like `bun run dev` can produce large logs. Cap stored terminal lines in the frontend if output grows too large.
