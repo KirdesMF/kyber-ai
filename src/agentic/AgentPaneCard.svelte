@@ -109,9 +109,7 @@
   >
     {#if pane.viewMode === "terminal"}
       <div class="font-mono text-sm leading-7 text-foreground/80">
-        {#each pane.terminal as line, index (`${pane.id}-terminal-${index}`)}
-          <div><span class="select-none text-primary">›</span> {line}</div>
-        {/each}
+        <div><span class="select-none text-primary">›</span> Terminal session {pane.terminalSessionId ?? "not attached"}</div>
       </div>
     {:else}
       <div class="flex flex-col gap-3 text-sm">

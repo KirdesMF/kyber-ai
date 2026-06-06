@@ -1,5 +1,9 @@
+mod terminal;
+
 use serde::Serialize;
 use std::{fs, path::Path, process::Command};
+use tauri::State;
+use terminal::{TerminalCreateOptions, TerminalManager, TerminalStatus};
 
 #[derive(Serialize)]
 struct FolderNode {
@@ -139,13 +143,81 @@ fn read_dir_nodes(path: &Path) -> std::io::Result<Vec<FolderNode>> {
     Ok(nodes)
 }
 
+#[tauri::command]
+fn terminal_create(
+    app: tauri::AppHandle,
+    manager: State<TerminalManager>,
+    options: TerminalCreateOptions,
+) -> Result<TerminalStatus, String> {
+    manager.create(app, options)
+}
+
+#[tauri::command]
+fn terminal_write(
+    manager: State<TerminalManager>,
+    session_id: String,
+    data: String,
+) -> Result<(), String> {
+    manager.write(&session_id, data)
+}
+
+#[tauri::command]
+fn terminal_resize(
+    manager: State<TerminalManager>,
+    session_id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
+    manager.resize(&session_id, cols, rows)
+}
+
+#[tauri::command]
+fn terminal_kill(manager: State<TerminalManager>, session_id: String) -> Result<(), String> {
+    manager.kill(&session_id)
+}
+
+#[tauri::command]
+fn terminal_snapshot(
+    manager: State<TerminalManager>,
+    session_id: String,
+) -> Result<String, String> {
+    manager.snapshot(&session_id)
+}
+
+#[tauri::command]
+fn terminal_list(manager: State<TerminalManager>) -> Vec<TerminalStatus> {
+    manager.list()
+}
+
+#[tauri::command]
+fn terminal_attach(manager: State<TerminalManager>, session_id: String) -> Result<(), String> {
+    manager.attach(&session_id)
+}
+
+#[tauri::command]
+fn terminal_detach(manager: State<TerminalManager>, session_id: String) -> Result<(), String> {
+    manager.detach(&session_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(TerminalManager::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![read_folder_tree, read_git_status])
+        .invoke_handler(tauri::generate_handler![
+            read_folder_tree,
+            read_git_status,
+            terminal_create,
+            terminal_write,
+            terminal_resize,
+            terminal_kill,
+            terminal_snapshot,
+            terminal_list,
+            terminal_attach,
+            terminal_detach
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

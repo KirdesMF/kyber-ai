@@ -1,8 +1,8 @@
 <script lang="ts">
   import { cn } from "$lib/cn";
   import { confirm } from "@tauri-apps/plugin-dialog";
-  import { ChevronRight, FolderPlus, LoaderCircle, PanelLeft, X } from "@lucide/svelte";
-  import type { Project, Worktree } from "./types";
+  import { ChevronRight, FolderPlus, LoaderCircle, PanelLeft, SquareTerminal, X } from "@lucide/svelte";
+  import type { Project, TerminalPaneState, Worktree } from "./types";
 
   let {
     projects,
@@ -13,7 +13,10 @@
     onSelectProject,
     onSelectWorktree,
     onAddProject,
-    onRemoveProject
+    onRemoveProject,
+    terminalPanes,
+    activeTerminalPaneIdsByScope,
+    onSelectTerminal
   }: {
     projects: Project[];
     activeProjectId: string;
@@ -24,6 +27,9 @@
     onSelectWorktree: (id: string) => void;
     onAddProject: () => void;
     onRemoveProject: (id: string) => void;
+    terminalPanes: TerminalPaneState[];
+    activeTerminalPaneIdsByScope: Record<string, string>;
+    onSelectTerminal: (pane: TerminalPaneState) => void;
   } = $props();
 
   let expandedProjectIds = $state<string[]>(["kyber-ai"]);
@@ -44,6 +50,10 @@
 
   function selectWorktree(worktree: Worktree) {
     onSelectWorktree(worktree.id);
+  }
+
+  function terminalsForWorktree(projectId: string, worktreeId: string) {
+    return terminalPanes.filter((pane) => pane.projectId === projectId && pane.worktreeId === worktreeId);
   }
 
   async function confirmRemoveProject(project: Project) {
@@ -118,6 +128,27 @@
                       <span class="block truncate font-mono text-[10px] text-muted-foreground">{worktree.gitStatus?.isRepo ? (worktree.gitStatus.isDirty ? "dirty" : "clean") : "not git"} · {worktree.path}</span>
                     </span>
                   </button>
+
+                  {@const worktreeTerminals = terminalsForWorktree(project.id, worktree.id)}
+                  {#if worktreeTerminals.length > 0}
+                    <div class="mx-3 -mt-0.5 mb-1 space-y-0.5 border-l border-border pl-3">
+                      {#each worktreeTerminals as pane (pane.id)}
+                        <button
+                          type="button"
+                          class={cn(
+                            "flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-[11px] transition hover:bg-accent",
+                            activeTerminalPaneIdsByScope[`${pane.projectId}:${pane.worktreeId}`] === pane.id && pane.projectId === activeProjectId && pane.worktreeId === activeWorktreeId
+                              ? "bg-primary/10 text-primary"
+                              : "text-muted-foreground"
+                          )}
+                          onclick={() => onSelectTerminal(pane)}
+                        >
+                          <SquareTerminal class="h-3 w-3 shrink-0" />
+                          <span class="min-w-0 flex-1 truncate">{pane.title}</span>
+                        </button>
+                      {/each}
+                    </div>
+                  {/if}
                 {/each}
               </div>
             {/if}

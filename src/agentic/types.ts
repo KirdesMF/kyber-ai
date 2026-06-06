@@ -17,11 +17,20 @@ export type AgentPane = {
   cwd: string;
   command: string;
   sessionId: string;
+  terminalSessionId?: string;
   resume: string;
   startedAt: string;
   viewMode: ViewMode;
-  terminal: string[];
   chat: ChatMessage[];
+};
+
+export type TerminalPaneState = {
+  id: string;
+  projectId: string;
+  worktreeId: string;
+  sessionId: string;
+  title: string;
+  cwd: string;
 };
 
 export type Task = {

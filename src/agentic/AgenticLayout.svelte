@@ -7,7 +7,7 @@
   import PaneWorkspace from "./PaneWorkspace.svelte";
   import Sidebar from "./Sidebar.svelte";
   import { projects as seedProjects } from "./mock-data";
-  import type { FolderNode, GitStatus, PersistedProject, PersistedWorkspaceState, Project, Worktree } from "./types";
+  import type { FolderNode, GitStatus, PersistedProject, PersistedWorkspaceState, Project, TerminalPaneState, Worktree } from "./types";
 
   const STORE_PATH = "workspace.json";
   const STORE_KEY = "workspace";
@@ -19,6 +19,8 @@
   let isRefreshingTree = $state(false);
   let projectError = $state("");
   let store = $state<Store>();
+  let terminalPanes = $state<TerminalPaneState[]>([]);
+  let activeTerminalPaneIdsByScope = $state<Record<string, string>>({});
 
   let activeProject = $derived(projects.find((project) => project.id === activeProjectId));
   let activeWorktree = $derived(
@@ -254,11 +256,25 @@
     onSelectWorktree={selectWorktree}
     onAddProject={addProjectFromFolder}
     onRemoveProject={removeProject}
+    terminalPanes={terminalPanes}
+    activeTerminalPaneIdsByScope={activeTerminalPaneIdsByScope}
+    onSelectTerminal={(pane) => {
+      selectProject(pane.projectId);
+      selectWorktree(pane.worktreeId);
+      activeTerminalPaneIdsByScope = { ...activeTerminalPaneIdsByScope, [`${pane.projectId}:${pane.worktreeId}`]: pane.id };
+    }}
   />
 
   <section class="flex min-w-0 flex-1 flex-col">
     <div class="flex min-h-0 flex-1">
-      <PaneWorkspace {activeProject} {activeWorktree} />
+      <PaneWorkspace
+        {activeProject}
+        {activeWorktree}
+        panes={terminalPanes}
+        activePaneIdsByScope={activeTerminalPaneIdsByScope}
+        onPanesChange={(panes) => (terminalPanes = panes)}
+        onActivePaneIdsByScopeChange={(ids) => (activeTerminalPaneIdsByScope = ids)}
+      />
 
       <InspectorPanel
         {activeProject}

@@ -11,7 +11,14 @@ Kyber AI is a desktop workspace for organizing local coding projects and prepari
 - Display Git repository status, including branch, dirty/clean state, and changed files.
 - Remove projects from the workspace without deleting files from disk.
 
-> Status: terminal panes and live agent panes are planned next. The current version is the project/worktree control layer.
+> Status: terminal panes are backed by Rust-owned PTY sessions and rendered only when visible. Live agent panes are planned next.
+
+## Terminal performance notes
+
+- PTY processes, cwd validation, lifecycle, output batching, and bounded reconnect buffers live in Rust.
+- The WebView uses xterm.js only as an imperative renderer; terminal output is not stored in Svelte arrays or global stores.
+- Hidden terminals detach from live output events while Rust keeps only bounded recent output for snapshots/reconnects.
+- Keep scrollback limits conservative and profile before adding xterm addons or user-configurable large buffers.
 
 ## Tech Stack
 
